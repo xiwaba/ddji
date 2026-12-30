@@ -51,6 +51,9 @@
       "icons/icon.png"
     ],
     "windows": {
+      "wix": {
+        "language": "zh-CN"
+      },
       "nsis": {
         "languages": ["SimpChinese"],
         "displayLanguageSelector": false
