@@ -1,0 +1,107 @@
+name: Build Android APK (Capacitor + Kotlin)
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-android:
+    name: Build Android APK
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Setup Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.11.1"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build core and web assets
+        run: npm run build:core && npm run build:web
+
+      - name: Sync web assets to Android project
+        working-directory: apps/android
+        run: |
+          if ! npx --no-install cap --version >/dev/null 2>&1; then
+            npm install --no-audit --no-fund
+          fi
+          if ! npx --no-install cap --version >/dev/null 2>&1; then
+            npm install --no-save --no-audit --no-fund @capacitor/cli
+          fi
+          npx cap sync android
+
+      - name: Decode Android release keystore (optional)
+        id: keystore
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
+            KEYSTORE_FILE="${RUNNER_TEMP}/ddji-release.keystore"
+            printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '\r\n' | base64 --decode > "$KEYSTORE_FILE"
+            echo "keystore_path=$KEYSTORE_FILE" >> "$GITHUB_OUTPUT"
+            echo "has_keystore=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_keystore=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build signed Release APK
+        if: steps.keystore.outputs.has_keystore == 'true'
+        working-directory: apps/android/android
+        env:
+          DDJI_KEYSTORE_PATH: ${{ steps.keystore.outputs.keystore_path }}
+          DDJI_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          DDJI_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          DDJI_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: gradle assembleRelease --no-daemon
+
+      - name: Build Release (debug-signed fallback) & Debug APKs
+        if: steps.keystore.outputs.has_keystore != 'true'
+        working-directory: apps/android/android
+        run: gradle assembleRelease assembleDebug --no-daemon
+
+      - name: Clean up temporary keystore
+        if: always()
+        run: rm -f "${RUNNER_TEMP}/ddji-release.keystore"
+
+      - name: Upload Android APK artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: ddji-android-apk
+          path: |
+            apps/android/android/app/build/outputs/apk/release/*.apk
+            apps/android/android/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+
+      - name: Attach APK to GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          fail_on_unmatched_files: false
+          generate_release_notes: true
+          files: |
+            apps/android/android/app/build/outputs/apk/release/*.apk
+            apps/android/android/app/build/outputs/apk/debug/*.apk

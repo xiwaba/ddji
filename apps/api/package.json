@@ -1,0 +1,23 @@
+{
+  "name": "@ddji/api",
+  "version": "0.1.0",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "build": "tsc -p tsconfig.json --noEmit && wrangler deploy --dry-run --outdir=dist",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "db:migrate:local": "wrangler d1 migrations apply ddji-db --local",
+    "db:migrate:remote": "wrangler d1 migrations apply ddji-db --remote"
+  },
+  "dependencies": {
+    "@ddji/core": "0.1.0",
+    "hono": "^4.7.5",
+    "zod": "^3.24.2"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20250321.0",
+    "wrangler": "^4.4.0"
+  }
+}

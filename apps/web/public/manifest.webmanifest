@@ -1,0 +1,17 @@
+{
+  "name": "DD记",
+  "short_name": "DD记",
+  "description": "极简轻量、本地优先的待办与专注应用",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#F7F8FA",
+  "theme_color": "#2563EB",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

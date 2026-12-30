@@ -1,0 +1,29 @@
+name = "ddji-api"
+main = "src/index.ts"
+compatibility_date = "2025-03-01"
+compatibility_flags = ["nodejs_compat"]
+
+[vars]
+ALLOW_REGISTRATION = "true"
+JWT_TTL_SECONDS = "3600"
+REFRESH_TTL_SECONDS = "2592000"
+CORS_ORIGIN = "*"
+DEFAULT_TIMEZONE_OFFSET_MINUTES = "-480"
+
+# 生产密钥请使用 `wrangler secret put` 设置：
+#   wrangler secret put JWT_SECRET
+#   wrangler secret put INVITE_CODE      # 可选；设置后注册必须填写邀请码
+
+[[d1_databases]]
+binding = "DB"
+database_name = "ddji-db"
+database_id = "00000000-0000-0000-0000-000000000000"
+migrations_dir = "migrations"
+
+# 可选：启用 Cloudflare Workers AI 免费 Whisper 语音转文字（每日 10,000 Neurons 免费额度）
+# [ai]
+# binding = "AI"
+
+[triggers]
+# 每 5 分钟扫描一次到期提醒并推送到已配置的 Webhook 渠道
+crons = ["*/5 * * * *"]

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">DD记</string>
+    <string name="title_activity_main">DD记</string>
+    <string name="package_name">com.ddji.app</string>
+    <string name="custom_url_scheme">com.ddji.app</string>
+
+    <string name="widget_today_name">DD记 · 今日任务</string>
+    <string name="widget_today_description">在桌面查看并勾选今日待办，支持一键速记</string>
+    <string name="widget_empty_text">今日暂无待办任务</string>
+    <string name="widget_refresh_desc">刷新今日任务</string>
+    <string name="widget_add_desc">快速新建任务</string>
+
+    <string name="focus_stop_action">停止</string>
+    <string name="channel_reminders_name">任务闹钟提醒</string>
+    <string name="channel_reminders_desc">离线闹钟级任务提醒通知</string>
+    <string name="channel_focus_ongoing_name">番茄专注计时中</string>
+    <string name="channel_focus_ongoing_desc">后台或锁屏时的专注实时计时通知</string>
+    <string name="channel_focus_done_name">番茄专注完成</string>
+    <string name="channel_focus_done_desc">番茄专注结束震动与完成通知</string>
+</resources>

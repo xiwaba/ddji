@@ -1,0 +1,275 @@
+import {
+  formatChineseDateLabel,
+  formatLocalDate,
+  formatRepeatRuleLabel,
+  isTaskOverdue,
+  PRIORITY_META,
+  sortTasksForView,
+  type Priority,
+  type Task,
+  type TaskList,
+  type VoiceSettings,
+} from '@ddji/core';
+import { Calendar, Check, ChevronDown, ChevronRight, Columns3, ListChecks, Pencil, Repeat } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import type { CreateTaskInput } from '../db/database.js';
+import { QuickAddBar } from './QuickAddBar.js';
+
+interface TaskListViewProps {
+  title: string;
+  subtitle?: string;
+  currentList?: TaskList;
+  onUpdateList?: (id: string, patch: Partial<Pick<TaskList, 'name' | 'color' | 'viewMode'>>) => Promise<void>;
+  canSwitchKanban?: boolean;
+  groupByDate?: boolean;
+  onPostponeOverdue?: (ids: string[]) => Promise<void>;
+  tasks: Task[];
+  lists: TaskList[];
+  defaultListId: string;
+  defaultDueDate?: string | null;
+  voiceSettings?: VoiceSettings;
+  onOpenSettings?: () => void;
+  selectedTaskId: string | null;
+  onSelectTask: (id: string) => void;
+  onAddTask: (input: CreateTaskInput) => Promise<void>;
+  onToggleComplete: (id: string) => Promise<void>;
+  onReorder?: (draggedId: string, targetId: string) => Promise<void>;
+  quickAddRef?: React.RefObject<HTMLInputElement | null>;
+}
+
+const SWATCHES = ['#2563EB', '#059669', '#D97706', '#7C3AED', '#DB2777', '#0891B2'];
+
+export function TaskListView({
+  title, subtitle, currentList, onUpdateList, canSwitchKanban, groupByDate, onPostponeOverdue,
+  tasks, lists, defaultListId,
+  defaultDueDate = null, voiceSettings, onOpenSettings, selectedTaskId,
+  onSelectTask, onAddTask, onToggleComplete, onReorder, quickAddRef,
+}: TaskListViewProps) {
+  const [priorityFilter, setPriorityFilter] = useState<Priority | 'all'>('all');
+  const [tagFilter, setTagFilter] = useState<string>('all');
+  const [sortMode, setSortMode] = useState<'smart' | 'due' | 'priority' | 'manual'>('smart');
+  const [showCompleted, setShowCompleted] = useState(false);
+  const [draggedId, setDraggedId] = useState<string | null>(null);
+  const [editingList, setEditingList] = useState(false);
+  const [listNameDraft, setListNameDraft] = useState('');
+  const [listColorDraft, setListColorDraft] = useState(SWATCHES[0]);
+
+  const todayYmd = formatLocalDate(new Date());
+  const listMap = useMemo(() => new Map(lists.map((l) => [l.id, l])), [lists]);
+  const allTags = useMemo(() => [...new Set(tasks.flatMap((t) => t.tags))].sort(), [tasks]);
+
+  const filtered = useMemo(
+    () => tasks.filter((t) => (priorityFilter === 'all' || t.priority === priorityFilter) && (tagFilter === 'all' || t.tags.includes(tagFilter))),
+    [tasks, priorityFilter, tagFilter],
+  );
+  const todoTasks = useMemo(() => {
+    const raw = filtered.filter((t) => t.status === 'todo');
+    if (sortMode === 'manual') return [...raw].sort((a, b) => a.sortOrder - b.sortOrder);
+    if (sortMode === 'due') {
+      return [...raw].sort((a, b) => (a.dueDate ?? '9999').localeCompare(b.dueDate ?? '9999') || (a.dueTime ?? '99:99').localeCompare(b.dueTime ?? '99:99') || b.priority - a.priority);
+    }
+    if (sortMode === 'priority') return [...raw].sort((a, b) => b.priority - a.priority || a.sortOrder - b.sortOrder);
+    return sortTasksForView(raw);
+  }, [filtered, sortMode]);
+  const completedTasks = useMemo(() => sortTasksForView(filtered.filter((t) => t.status === 'completed')), [filtered]);
+  const overdue = todoTasks.filter((t) => isTaskOverdue(t, todayYmd));
+  const activeRest = todoTasks.filter((t) => !isTaskOverdue(t, todayYmd));
+  const groupedByDate = useMemo(() => {
+    if (!groupByDate) return null;
+    const map = new Map<string, Task[]>();
+    for (const t of activeRest) {
+      const k = t.dueDate ?? '无日期';
+      const arr = map.get(k) ?? [];
+      arr.push(t);
+      map.set(k, arr);
+    }
+    return [...map.entries()].sort(([a], [b]) => a.localeCompare(b));
+  }, [groupByDate, activeRest]);
+
+  const renderTaskRow = (task: Task) => {
+    const selected = selectedTaskId === task.id;
+    const isDone = task.status === 'completed';
+    const isOver = isTaskOverdue(task, todayYmd);
+    const list = listMap.get(task.listId);
+    const doneSubs = task.subtasks.filter((s) => s.completed).length;
+
+    return (
+      <div
+        key={task.id}
+        draggable={!isDone && Boolean(onReorder)}
+        onDragStart={() => setDraggedId(task.id)}
+        onDragOver={(e) => { if (draggedId && draggedId !== task.id) e.preventDefault(); }}
+        onDrop={(e) => { e.preventDefault(); if (draggedId && draggedId !== task.id && onReorder) { setSortMode('manual'); void onReorder(draggedId, task.id); } setDraggedId(null); }}
+        onDragEnd={() => setDraggedId(null)}
+        onClick={() => onSelectTask(task.id)}
+        role="button"
+        tabIndex={0}
+        onKeyDown={(e) => { if (e.key === 'Enter') onSelectTask(task.id); }}
+        className="group flex items-start gap-3 rounded-xl border px-3.5 py-2.5 transition-colors cursor-pointer"
+        style={{
+          background: selected ? 'var(--bg-active)' : 'var(--bg-canvas)',
+          borderColor: selected ? 'var(--accent)' : 'var(--border-subtle)',
+          opacity: draggedId === task.id ? 0.45 : 1,
+        }}
+      >
+        <button
+          type="button"
+          onClick={(e) => { e.stopPropagation(); void onToggleComplete(task.id); }}
+          aria-label={isDone ? '标为未完成' : '标为已完成'}
+          className="mt-0.5 flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-[5px] border-[1.5px] cursor-pointer"
+          style={{
+            borderColor: isDone ? 'var(--accent)' : PRIORITY_META[task.priority].color,
+            background: isDone ? 'var(--accent)' : 'transparent',
+            color: '#fff',
+          }}
+        >
+          {isDone && <Check size={11} strokeWidth={3} />}
+        </button>
+
+        <div className="min-w-0 flex-1">
+          <div className={`text-[13.5px] leading-snug ${isDone ? 'line-through opacity-55' : ''}`}>{task.title}</div>
+          <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px] dd-muted">
+            {task.dueDate && (
+              <span className="inline-flex items-center gap-1 tabular-nums" style={{ color: isOver ? 'var(--danger)' : undefined }}>
+                <Calendar size={11} />
+                {formatChineseDateLabel(task.dueDate, todayYmd)}{!task.allDay && task.dueTime ? ` ${task.dueTime}` : ''}
+              </span>
+            )}
+            {task.repeat && <span className="inline-flex items-center gap-1"><Repeat size={11} />{formatRepeatRuleLabel(task.repeat)}</span>}
+            {task.subtasks.length > 0 && <span className="inline-flex items-center gap-1 tabular-nums"><ListChecks size={11} />{doneSubs}/{task.subtasks.length}</span>}
+            {task.tags.map((tag) => <span key={tag} className="rounded px-1.5" style={{ background: 'var(--bg-hover)', color: 'var(--ink-secondary)' }}>#{tag}</span>)}
+            {list && list.kind === 'custom' && (
+              <span className="ml-auto inline-flex items-center gap-1">
+                <span className="h-1.5 w-1.5 rounded-full" style={{ background: list.color }} />{list.name}
+              </span>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  };
+
+  return (
+    <div className="mx-auto flex h-full w-full max-w-3xl flex-col px-6 py-6 overflow-y-auto">
+      <div className="mb-4 flex flex-wrap items-end justify-between gap-2">
+        <div>
+          {editingList && currentList && onUpdateList ? (
+            <form
+              className="flex flex-wrap items-center gap-2"
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (listNameDraft.trim()) await onUpdateList(currentList.id, { name: listNameDraft.trim(), color: listColorDraft });
+                setEditingList(false);
+              }}
+            >
+              <input autoFocus type="text" value={listNameDraft} onChange={(e) => setListNameDraft(e.target.value)} className="dd-input px-2.5 py-1 text-base font-semibold" style={{ borderColor: 'var(--accent)' }} />
+              <div className="flex items-center gap-1">
+                {SWATCHES.map((c) => (
+                  <button key={c} type="button" onClick={() => setListColorDraft(c)} className="h-4 w-4 rounded-full cursor-pointer" style={{ background: c, boxShadow: listColorDraft === c ? `0 0 0 2px var(--bg-canvas), 0 0 0 3.5px ${c}` : 'none' }} />
+                ))}
+              </div>
+              <button type="submit" className="dd-btn-primary px-2.5 py-1 text-xs">保存</button>
+              <button type="button" onClick={() => setEditingList(false)} className="rounded-lg px-2 py-1 text-xs cursor-pointer dd-muted">取消</button>
+            </form>
+          ) : (
+            <div className="flex items-center gap-2">
+              {currentList?.kind === 'custom' && <span className="h-3 w-3 rounded-full shrink-0" style={{ background: currentList.color }} />}
+              <h1 className="text-[22px] font-semibold tracking-tight">{title}</h1>
+              {currentList?.kind === 'custom' && onUpdateList && (
+                <button
+                  type="button"
+                  title="编辑清单名称与颜色"
+                  onClick={() => { setListNameDraft(currentList.name); setListColorDraft(currentList.color); setEditingList(true); }}
+                  className="rounded p-1 opacity-55 hover:opacity-100 cursor-pointer"
+                >
+                  <Pencil size={13} />
+                </button>
+              )}
+            </div>
+          )}
+          {subtitle && <p className="mt-0.5 text-xs dd-muted">{subtitle}</p>}
+        </div>
+
+        <div className="flex items-center gap-2 text-xs">
+          {currentList?.kind === 'custom' && canSwitchKanban && onUpdateList && (
+            <button
+              type="button"
+              onClick={() => void onUpdateList(currentList.id, { viewMode: 'kanban' })}
+              title="切换为看板视图"
+              className="dd-btn inline-flex items-center gap-1 px-2 py-1"
+            >
+              <Columns3 size={12} />看板
+            </button>
+          )}
+          <select value={sortMode} onChange={(e) => setSortMode(e.target.value as typeof sortMode)} aria-label="排序方式" className="dd-input px-2 py-1">
+            <option value="smart">智能排序</option>
+            <option value="due">按时间</option>
+            <option value="priority">按优先级</option>
+            <option value="manual">手动排序</option>
+          </select>
+          <select value={String(priorityFilter)} onChange={(e) => setPriorityFilter(e.target.value === 'all' ? 'all' : (Number(e.target.value) as Priority))} className="dd-input px-2 py-1">
+            <option value="all">全部优先级</option>
+            <option value="3">P0 高</option><option value="2">P1 中</option><option value="1">P2 低</option><option value="0">P3 无</option>
+          </select>
+          {allTags.length > 0 && (
+            <select value={tagFilter} onChange={(e) => setTagFilter(e.target.value)} className="dd-input px-2 py-1">
+              <option value="all">全部标签</option>
+              {allTags.map((tag) => <option key={tag} value={tag}>#{tag}</option>)}
+            </select>
+          )}
+        </div>
+      </div>
+
+      <div className="mb-5">
+        <QuickAddBar lists={lists} defaultListId={defaultListId} defaultDueDate={defaultDueDate} voiceSettings={voiceSettings} onOpenSettings={onOpenSettings} onAdd={onAddTask} inputRef={quickAddRef} />
+      </div>
+
+      <div className="space-y-5 pb-10">
+        {overdue.length > 0 && (
+          <section className="space-y-2">
+            <div className="flex items-center justify-between">
+              <h2 className="text-xs font-medium" style={{ color: 'var(--danger)' }}>已逾期 ({overdue.length})</h2>
+              {onPostponeOverdue && (
+                <button
+                  type="button"
+                  onClick={() => void onPostponeOverdue(overdue.map((t) => t.id))}
+                  className="text-[11px] font-medium hover:underline cursor-pointer"
+                  style={{ color: 'var(--accent)' }}
+                >
+                  顺延到今天
+                </button>
+              )}
+            </div>
+            <div className="space-y-1.5">{overdue.map(renderTaskRow)}</div>
+          </section>
+        )}
+        {groupedByDate ? (
+          groupedByDate.map(([ymd, items]) => (
+            <section key={ymd} className="space-y-1.5">
+              <h2 className="text-xs font-medium dd-muted">
+                {ymd === '无日期' ? '无日期' : formatChineseDateLabel(ymd, todayYmd)} ({items.length})
+              </h2>
+              {items.map(renderTaskRow)}
+            </section>
+          ))
+        ) : (
+          activeRest.length > 0 && <section className="space-y-1.5">{activeRest.map(renderTaskRow)}</section>
+        )}
+        {todoTasks.length === 0 && (
+          <div className="rounded-xl border border-dashed py-12 text-center text-sm dd-muted" style={{ borderColor: 'var(--border-strong)' }}>
+            当前视图没有待办任务，在上方输入框按回车即可快速记录。
+          </div>
+        )}
+        {completedTasks.length > 0 && (
+          <section className="pt-2">
+            <button type="button" onClick={() => setShowCompleted((v) => !v)} className="mb-2 flex items-center gap-1 text-xs font-medium cursor-pointer dd-muted">
+              {showCompleted ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+              已完成 ({completedTasks.length})
+            </button>
+            {showCompleted && <div className="space-y-1.5">{completedTasks.map(renderTaskRow)}</div>}
+          </section>
+        )}
+      </div>
+    </div>
+  );
+}
