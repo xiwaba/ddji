@@ -97,7 +97,7 @@ export function ensureSeeded(): Promise<void> {
       const tasks: Task[] = [
         {
           ...baseTask, id: createId(), listId: 'inbox', priority: 2, dueDate: today, sortOrder: 0, tags: ['引导'],
-          title: '试试上方智能速记：输入「明天下午3点 开会 #工作 !高」',
+          title: '试试智能速记：输入「明天下午3点 开会 #工作 !高」',
           notes: '支持识别日期、时间段、重复规则（如「每个工作日」）、优先级（`!高`/`!中`/`!低`）、标签（`#标签`）与清单（`^清单名`）。',
           subtasks: [
             { id: createId(), title: '在日历视图中拖拽任务到时间块', completed: false, sortOrder: 0 },

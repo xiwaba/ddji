@@ -112,7 +112,7 @@ export function TaskListView({
     const doneSubs = task.subtasks.filter((s) => s.completed).length;
 
     return (
-      <div
+        <div
         key={task.id}
         draggable={!batchMode && !isDone && Boolean(onReorder)}
         onDragStart={() => setDraggedId(task.id)}
@@ -123,15 +123,16 @@ export function TaskListView({
         role="button"
         tabIndex={0}
         onKeyDown={(e) => { if (e.key === 'Enter') (batchMode ? toggleBatchId(task.id) : onSelectTask(task.id)); }}
-        className={`group flex items-start gap-3 transition-colors cursor-pointer ${
+        className={`group flex items-start gap-4 transition-all duration-300 cursor-pointer ${
           inCard
-            ? 'border-t px-0.5 py-2.5 first:border-t-0 md:rounded-xl md:border md:px-3.5 md:py-2.5'
-            : 'rounded-2xl md:rounded-xl border px-4 py-3 md:px-3.5 md:py-2.5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] md:shadow-none'
+            ? 'px-3.5 py-3 md:rounded-xl md:border md:px-3.5 md:py-2.5'
+            : 'dd-glass-card mx-4 my-2 px-5 py-4 rounded-[24px] md:mx-0 md:my-0 md:rounded-xl md:px-3.5 md:py-2.5 md:shadow-none'
         }`}
         style={{
-          background: selected ? 'var(--bg-active)' : 'var(--bg-canvas)',
-          borderColor: selected ? 'var(--accent)' : 'var(--border-subtle)',
+          background: selected ? 'var(--bg-active)' : (inCard ? 'transparent' : undefined),
+          borderColor: selected ? 'var(--accent)' : undefined,
           opacity: draggedId === task.id ? 0.45 : 1,
+          transform: selected ? 'scale(0.98)' : 'scale(1)',
         }}
       >
         {batchMode ? (
@@ -148,32 +149,33 @@ export function TaskListView({
             type="button"
             onClick={(e) => { e.stopPropagation(); void onToggleComplete(task.id); }}
             aria-label={isDone ? '标为未完成' : '标为已完成'}
-            className="mt-0.5 flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-[5px] border-[1.5px] cursor-pointer"
+            className="mt-0.5 flex h-[24px] w-[24px] shrink-0 items-center justify-center rounded-full cursor-pointer transition-all duration-300 active:scale-75"
             style={{
-              borderColor: isDone ? 'var(--accent)' : PRIORITY_META[task.priority].color,
-              background: isDone ? 'var(--accent)' : 'transparent',
+              backgroundColor: isDone ? 'var(--accent)' : 'color-mix(in srgb, var(--bg-canvas) 70%, transparent)',
+              border: isDone ? 'none' : `2px solid ${PRIORITY_META[task.priority].color === 'var(--ink-tertiary)' ? 'var(--ink-muted)' : PRIORITY_META[task.priority].color}`,
+              boxShadow: isDone ? '0 0 15px var(--accent)' : 'none',
               color: '#fff',
             }}
           >
-            {isDone && <Check size={11} strokeWidth={3} />}
+            {isDone && <Check size={14} strokeWidth={3.5} />}
           </button>
         )}
 
         <div className="min-w-0 flex-1">
-          <div className={`flex items-center gap-1.5 text-[13.5px] leading-snug ${isDone ? 'line-through opacity-55' : ''}`}>
+          <div className={`flex items-center gap-2 text-[17px] tracking-[-0.03em] font-bold md:text-[15px] leading-tight ${isDone ? 'line-through opacity-40' : 'text-slate-900 dark:text-zinc-50'}`}>
             {task.pinned && <Pin size={12} className="shrink-0" style={{ color: 'var(--accent)' }} />}
             <span className="truncate">{task.title}</span>
           </div>
-          <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px] dd-muted">
+          <div className="mt-1.5 flex flex-wrap items-center gap-2.5 text-[12px] md:text-[11px] dd-muted font-medium">
             {task.dueDate && (
               <span className="inline-flex items-center gap-1 tabular-nums" style={{ color: isOver ? 'var(--danger)' : undefined }}>
-                <Calendar size={11} />
+                <Calendar size={13} strokeWidth={2.5} />
                 {formatChineseDateLabel(task.dueDate, todayYmd)}{!task.allDay && task.dueTime ? ` ${task.dueTime}` : ''}
               </span>
             )}
-            {task.repeat && <span className="inline-flex items-center gap-1"><Repeat size={11} />{formatRepeatRuleLabel(task.repeat)}</span>}
-            {task.subtasks.length > 0 && <span className="inline-flex items-center gap-1 tabular-nums"><ListChecks size={11} />{doneSubs}/{task.subtasks.length}</span>}
-            {task.tags.map((tag) => <span key={tag} className="rounded px-1.5" style={{ background: 'var(--bg-hover)', color: 'var(--ink-secondary)' }}>#{tag}</span>)}
+            {task.repeat && <span className="inline-flex items-center gap-1"><Repeat size={13} strokeWidth={2.5} />{formatRepeatRuleLabel(task.repeat)}</span>}
+            {task.subtasks.length > 0 && <span className="inline-flex items-center gap-1 tabular-nums"><ListChecks size={13} strokeWidth={2.5} />{doneSubs}/{task.subtasks.length}</span>}
+            {task.tags.map((tag) => <span key={tag} className="rounded px-2 py-0.5" style={{ background: 'var(--bg-hover)', color: 'var(--ink-secondary)' }}>#{tag}</span>)}
             {list && list.kind === 'custom' && (
               <span className="ml-auto inline-flex items-center gap-1">
                 <span className="h-1.5 w-1.5 rounded-full" style={{ background: list.color }} />{list.name}
@@ -186,7 +188,7 @@ export function TaskListView({
   };
 
   return (
-    <div className="relative mx-auto flex h-full w-full max-w-3xl flex-col px-3.5 py-2.5 pb-28 md:px-6 md:py-6 md:pb-10 overflow-y-auto">
+    <div className="relative mx-auto flex h-full w-full max-w-3xl flex-col px-0 py-0 pb-36 md:px-6 md:py-6 md:pb-10 overflow-y-auto no-scrollbar">
       {mobileActionsOpen && (
         <div className="fixed inset-0 z-30 md:hidden" onClick={onCloseMobileActions}>
           <div
@@ -385,55 +387,52 @@ export function TaskListView({
         <QuickAddBar lists={lists} defaultListId={defaultListId} defaultDueDate={defaultDueDate} voiceSettings={voiceSettings} onOpenSettings={onOpenSettings} onAdd={onAddTask} inputRef={quickAddRef} />
       </div>
 
-      <div className="space-y-4 md:space-y-5 pb-4">
+      <div className="space-y-0 md:space-y-5 pb-4">
         {overdue.length > 0 && (
-          <section className="space-y-2">
-            <div className="flex items-center justify-between">
-              <h2 className="text-xs font-medium" style={{ color: 'var(--danger)' }}>已逾期 ({overdue.length})</h2>
+          <section className="mt-2 md:mt-0">
+            <div className="flex items-center justify-between px-6 pt-3 pb-1 md:p-3 md:pb-2">
+              <h2 className="text-xs font-semibold uppercase tracking-wider" style={{ color: 'var(--danger)' }}>已逾期 ({overdue.length})</h2>
               {onPostponeOverdue && (
                 <button
                   type="button"
                   onClick={() => void onPostponeOverdue(overdue.map((t) => t.id))}
-                  className="text-[11px] font-medium hover:underline cursor-pointer"
+                  className="text-xs font-medium hover:underline cursor-pointer"
                   style={{ color: 'var(--accent)' }}
                 >
                   顺延到今天
                 </button>
               )}
             </div>
-            <div className="space-y-1.5">{overdue.map((t) => renderTaskRow(t))}</div>
+            <div className="flex flex-col md:gap-2">{overdue.map((t) => renderTaskRow(t))}</div>
           </section>
         )}
         {groupedByDate ? (
           groupedByDate.map(([ymd, items]) => (
-            <section key={ymd} className="space-y-1.5">
-              <h2 className="text-xs font-medium dd-muted">
+            <section key={ymd} className="mt-2 md:mt-0">
+              <h2 className="text-[13px] font-extrabold uppercase tracking-widest px-6 pt-6 pb-2 text-slate-400 dark:text-zinc-500">
                 {ymd === '无日期' ? '无日期' : formatChineseDateLabel(ymd, todayYmd)} ({items.length})
               </h2>
-              {items.map((t) => renderTaskRow(t))}
+              <div className="flex flex-col md:gap-2">{items.map((t) => renderTaskRow(t))}</div>
             </section>
           ))
         ) : (
-          activeRest.length > 0 && <section className="space-y-1.5">{activeRest.map((t) => renderTaskRow(t))}</section>
+          activeRest.length > 0 && <section className="mt-2 md:mt-0 flex flex-col md:gap-2">{activeRest.map((t) => renderTaskRow(t))}</section>
         )}
         {todoTasks.length === 0 && (
-          <div className="rounded-xl border border-dashed py-12 text-center text-sm dd-muted" style={{ borderColor: 'var(--border-strong)' }}>
+          <div className="dd-glass-card rounded-3xl py-16 m-6 text-center text-sm font-medium dd-muted">
             当前视图没有待办任务，在上方输入框按回车即可快速记录。
           </div>
         )}
         {completedTasks.length > 0 && (
-          <section className="rounded-2xl md:rounded-none border md:border-0 px-3.5 py-2.5 md:px-0 md:pt-2 md:py-0 dd-divider" style={{ background: 'var(--bg-canvas)' }}>
-            <button type="button" onClick={() => setShowCompleted((v) => !v)} className="flex w-full md:w-auto items-center justify-between md:justify-start gap-1 text-xs font-medium cursor-pointer dd-muted">
+          <section className="dd-glass-card mx-4 mt-4 rounded-[24px] md:mx-0 md:mt-0 md:rounded-2xl flex flex-col overflow-hidden">
+            <button type="button" onClick={() => setShowCompleted((v) => !v)} className="flex w-full items-center justify-between gap-1 text-xs font-medium cursor-pointer dd-muted px-5 py-3.5 md:p-3">
               <span className="inline-flex items-center gap-1">
-                <span className="hidden md:inline-flex">{showCompleted ? <ChevronDown size={14} /> : <ChevronRight size={14} />}</span>
+                <span>{showCompleted ? <ChevronDown size={14} /> : <ChevronRight size={14} />}</span>
                 <span>已完成</span>
-                <span className="hidden md:inline">({completedTasks.length})</span>
-              </span>
-              <span className="inline-flex md:hidden items-center gap-1 tabular-nums">
-                {completedTasks.length} {showCompleted ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+                <span>({completedTasks.length})</span>
               </span>
             </button>
-            {showCompleted && <div className="mt-2 md:mt-2.5 space-y-0 md:space-y-1.5">{completedTasks.map((t) => renderTaskRow(t, true))}</div>}
+            {showCompleted && <div className="flex flex-col">{completedTasks.map((t) => renderTaskRow(t, true))}</div>}
           </section>
         )}
       </div>

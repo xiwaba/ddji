@@ -10,7 +10,7 @@ import {
   type Task,
   type UserSettings,
 } from '@ddji/core';
-import { ChevronLeft, ChevronRight, Plus, X } from 'lucide-react';
+import { Calendar, CalendarDays, Check, ChevronLeft, ChevronRight, LayoutGrid, Plus, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import type { CreateTaskInput } from '../db/database.js';
 import { fetchIcsText } from '../lib/syncClient.js';
@@ -20,6 +20,7 @@ interface CalendarViewProps {
   icsSubscriptions: IcsSubscription[];
   settings: UserSettings;
   onSelectTask: (id: string) => void;
+  onToggleComplete?: (id: string) => Promise<void>;
   onAddTask: (input: CreateTaskInput) => Promise<void>;
   onScheduleTask: (taskId: string, patch: { dueDate: string; dueTime?: string | null; startTime?: string | null; allDay: boolean }) => Promise<void>;
 }
@@ -36,8 +37,10 @@ function HolidayBadge({ type }: { type: 'rest' | 'work' }) {
   );
 }
 
-export function CalendarView({ tasks, icsSubscriptions, settings, onSelectTask, onAddTask, onScheduleTask }: CalendarViewProps) {
+export function CalendarView({ tasks, icsSubscriptions, settings, onSelectTask, onToggleComplete, onAddTask, onScheduleTask }: CalendarViewProps) {
   const [mode, setMode] = useState<'month' | 'week' | 'day'>('month');
+  const [mobileMode, setMobileMode] = useState<'week' | 'month' | 'day'>('week');
+  const [mobileModeMenuOpen, setMobileModeMenuOpen] = useState(false);
   const [anchorDate, setAnchorDate] = useState(() => formatLocalDate(new Date()));
   const [icsEvents, setIcsEvents] = useState<IcsEvent[]>([]);
   const [draggingTaskId, setDraggingTaskId] = useState<string | null>(null);
@@ -133,9 +136,236 @@ export function CalendarView({ tasks, icsSubscriptions, settings, onSelectTask, 
   );
 
   const cols = mode === 'week' ? weekDays : [anchorDate];
+  const mobileDays = mobileMode === 'month' ? monthDays : weekDays;
+  const selectedDayTasks = tasksForDay(anchorDate);
+  const selectedDayEvents = eventsForDay(anchorDate);
+  const mobileStep = (dir: -1 | 1) => {
+    if (mobileMode === 'month') {
+      const dt = parseLocalDate(anchorDate);
+      setAnchorDate(formatLocalDate(new Date(dt.getFullYear(), dt.getMonth() + dir, 1, 12, 0, 0, 0)));
+    } else {
+      setAnchorDate(addDays(anchorDate, dir * (mobileMode === 'week' ? 7 : 1)));
+    }
+  };
+  const mobileMonthLabel = `${dtAnchor.getFullYear()}年 ${dtAnchor.getMonth() + 1}月`;
 
   return (
     <div className="flex h-full overflow-hidden">
+      {/* Mobile TickTick-style Calendar (Week Strip / Month Grid + Selected-Day Agenda) */}
+      <div className="flex h-full w-full flex-col overflow-hidden md:hidden">
+        <div className="relative flex h-12 shrink-0 items-center justify-between px-4">
+          <div className="flex items-center gap-1.5">
+            <span className="text-[19px] font-semibold tracking-tight tabular-nums">{mobileMonthLabel}</span>
+            <button type="button" onClick={() => mobileStep(-1)} aria-label="上一周期" className="rounded-lg p-1 dd-muted cursor-pointer"><ChevronLeft size={16} /></button>
+            <button type="button" onClick={() => mobileStep(1)} aria-label="下一周期" className="rounded-lg p-1 dd-muted cursor-pointer"><ChevronRight size={16} /></button>
+          </div>
+          <div className="flex items-center gap-1">
+            {anchorDate !== todayYmd && (
+              <button
+                type="button"
+                onClick={() => setAnchorDate(todayYmd)}
+                className="rounded-full px-2.5 py-1 text-xs font-medium cursor-pointer"
+                style={{ background: 'var(--bg-active)', color: 'var(--accent-ink)' }}
+              >
+                今
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setMobileModeMenuOpen((v) => !v)}
+              aria-label="切换日历视图"
+              className="rounded-lg p-2 cursor-pointer dd-muted"
+            >
+              <LayoutGrid size={19} />
+            </button>
+          </div>
+
+          {mobileModeMenuOpen && (
+            <div className="fixed inset-0 z-40" onClick={() => setMobileModeMenuOpen(false)}>
+              <div
+                onClick={(e) => e.stopPropagation()}
+                className="absolute top-12 right-3 w-48 rounded-2xl py-1.5 shadow-[0_8px_30px_rgba(0,0,0,0.12)]"
+                style={{ background: 'var(--bg-canvas)' }}
+              >
+                {([['week', '周视图（日程）'], ['month', '月视图'], ['day', '日时间轴']] as const).map(([k, lbl]) => {
+                  const active = mobileMode === k;
+                  return (
+                    <button
+                      key={k}
+                      type="button"
+                      onClick={() => { setMobileMode(k); setMobileModeMenuOpen(false); }}
+                      className="flex h-11 w-full items-center justify-between px-4 text-[15px] cursor-pointer"
+                      style={{ color: active ? 'var(--accent)' : 'var(--ink-primary)', fontWeight: active ? 500 : 400 }}
+                    >
+                      <span>{lbl}</span>
+                      {active && <Check size={16} />}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Borderless weekday header + date strip / month grid */}
+        <div className="shrink-0 px-2 pb-2 bg-transparent">
+          <div className="grid grid-cols-7 pb-1 text-center text-[11px] font-medium dd-muted">
+            {weekdayLabels.map((lbl) => <div key={lbl}>{lbl}</div>)}
+          </div>
+          <div className="grid grid-cols-7 gap-y-1">
+            {mobileDays.map((ymd) => {
+              const isSel = ymd === anchorDate;
+              const isToday = ymd === todayYmd;
+              const inMonth = mobileMode !== 'month' || ymd.slice(0, 7) === anchorDate.slice(0, 7);
+              const lunar = settings.showLunar || settings.showHolidays ? getLunarDayInfo(ymd) : null;
+              const hasItems = tasksForDay(ymd).length > 0 || eventsForDay(ymd).length > 0;
+              return (
+                <button
+                  key={ymd}
+                  type="button"
+                  onClick={() => setAnchorDate(ymd)}
+                  className="relative flex flex-col items-center justify-center rounded-[18px] py-1.5 cursor-pointer transition-all active:scale-90"
+                  style={{ opacity: inMonth ? 1 : 0.35 }}
+                >
+                  {settings.showHolidays && lunar?.holiday && (
+                    <span
+                      className="absolute top-0 right-0 flex h-4 w-4 items-center justify-center rounded-full text-[9px] font-bold text-white shadow-sm"
+                      style={{ background: lunar.holiday.type === 'rest' ? 'var(--success)' : 'var(--holiday-work)' }}
+                    >
+                      {lunar.holiday.type === 'rest' ? '休' : '班'}
+                    </span>
+                  )}
+                  <span
+                    className="flex h-8 w-8 items-center justify-center rounded-full text-[15px] font-medium tabular-nums"
+                    style={{
+                      background: isSel ? 'var(--accent)' : 'transparent',
+                      color: isSel ? '#fff' : isToday ? 'var(--accent)' : 'var(--ink-primary)',
+                      fontWeight: isSel || isToday ? 600 : 500,
+                    }}
+                  >
+                    {Number(ymd.slice(8, 10))}
+                  </span>
+                  {settings.showLunar && lunar && (
+                    <span
+                      className="mt-0.5 max-w-full truncate text-[9.5px] leading-none"
+                      style={{ color: lunar.festival ? 'var(--accent)' : 'var(--ink-muted)' }}
+                    >
+                      {lunar.displayLabel}
+                    </span>
+                  )}
+                  <span
+                    className="mt-1 h-1 w-1 rounded-full"
+                    style={{ background: hasItems ? (isSel ? 'var(--accent)' : 'var(--accent)') : 'transparent', opacity: hasItems ? 0.85 : 0 }}
+                  />
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Below calendar: Day Timeline OR Selected-Day Agenda */}
+        {mobileMode === 'day' ? (
+          <div className="flex-1 overflow-y-auto px-4 pb-28 no-scrollbar">
+            <div className="grid" style={{ gridTemplateColumns: '56px minmax(0, 1fr)' }}>
+              <div className="flex flex-col">
+                {HOURS.map((hour) => (
+                  <div key={hour} className="h-16 pr-3 pt-1 text-right text-[11px] font-bold tabular-nums text-slate-400 dark:text-zinc-500">
+                    {String(hour).padStart(2, '0')}:00
+                  </div>
+                ))}
+              </div>
+              <div className="relative border-l border-white/20 dark:border-white/5">
+                {/* No horizontal dividers for clean timeline look */}
+                {selectedDayTasks.filter((t) => !t.allDay && t.dueTime).map((t, idx) => {
+                  const [h, m] = t.dueTime!.split(':').map(Number);
+                  const top = Math.max(0, ((h - HOURS[0]) + (m || 0) / 60) * 64) + 2;
+                  const dur = Math.max(30, t.durationMinutes ?? 60);
+                  const height = Math.max(32, Math.min(HOURS.length * 64 - top - 2, (dur / 60) * 64 - 4));
+                  return (
+                    <div
+                      key={t.id}
+                      onClick={() => onSelectTask(t.id)}
+                      className="dd-glass-card absolute right-2 left-2 overflow-hidden rounded-[16px] px-3 py-2 text-[13px] font-semibold tracking-tight cursor-pointer"
+                      style={{ top: `${top}px`, height: `${height}px`, color: 'var(--ink-primary)', zIndex: 2 + idx }}
+                    >
+                      <div className="truncate">{t.dueTime} {t.title}</div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        ) : (
+          <div className="flex-1 overflow-y-auto px-5 pt-2 pb-36 no-scrollbar">
+            {selectedDayTasks.length === 0 && selectedDayEvents.length === 0 ? (
+              <div className="flex h-full min-h-[240px] flex-col items-center justify-center text-center">
+                <CalendarDays size={48} strokeWidth={1.5} className="mb-4 text-slate-300 dark:text-zinc-700" />
+                <div className="text-[17px] font-bold tracking-tight" style={{ color: 'var(--ink-secondary)' }}>这一天没有任务</div>
+                <div className="mt-1 text-[13px] font-medium dd-muted">点击右下角 + 添加日程</div>
+              </div>
+            ) : (
+              <div className="space-y-4">
+                {selectedDayEvents.length > 0 && (
+                  <div className="dd-glass-card rounded-[24px] px-5 py-4">
+                    <div className="pb-2 text-[13px] font-extrabold uppercase tracking-widest dd-muted">订阅日程 ({selectedDayEvents.length})</div>
+                    <div className="space-y-2">
+                      {selectedDayEvents.map((ev) => (
+                        <div key={ev.uid} className="flex items-center gap-3 py-2 text-[15px] font-medium">
+                          <span className="h-3 w-3 shrink-0 rounded-full shadow-sm" style={{ background: ev.color ?? '#0891B2' }} />
+                          <span className="flex-1 truncate text-slate-800 dark:text-zinc-100">{ev.title}</span>
+                          {ev.startTime && <span className="text-[13px] tabular-nums font-semibold dd-muted">{ev.startTime}</span>}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+                {selectedDayTasks.length > 0 && (
+                  <div className="space-y-3">
+                    {selectedDayTasks.map((t) => (
+                      <div
+                        key={t.id}
+                        onClick={() => onSelectTask(t.id)}
+                        className="dd-glass-card group flex items-start gap-4 transition-all duration-300 cursor-pointer px-5 py-4 rounded-[24px]"
+                      >
+                        {onToggleComplete && (
+                          <button
+                            type="button"
+                            onClick={(e) => { e.stopPropagation(); void onToggleComplete(t.id); }}
+                            aria-label="完成任务"
+                            className="mt-1 flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full cursor-pointer transition-all duration-300 active:scale-75"
+                            style={{
+                              backgroundColor: t.status === 'completed' ? 'var(--accent)' : 'color-mix(in srgb, var(--bg-canvas) 70%, transparent)',
+                              border: t.status === 'completed' ? 'none' : `2px solid ${PRIORITY_META[t.priority].color === 'var(--ink-tertiary)' ? 'var(--ink-muted)' : PRIORITY_META[t.priority].color}`,
+                              boxShadow: t.status === 'completed' ? '0 0 15px var(--accent)' : 'none',
+                              color: '#fff',
+                            }}
+                          >
+                            {t.status === 'completed' && <Check size={14} strokeWidth={3.5} />}
+                          </button>
+                        )}
+                        <div className="min-w-0 flex-1">
+                          <div className={`text-[17px] tracking-[-0.03em] font-bold leading-tight truncate ${t.status === 'completed' ? 'line-through opacity-40' : 'text-slate-900 dark:text-zinc-50'}`}>
+                            {t.title}
+                          </div>
+                          {(!t.allDay && t.dueTime) || t.tags.length > 0 ? (
+                            <div className="mt-1.5 flex flex-wrap items-center gap-2.5 text-[12px] dd-muted font-medium">
+                              {!t.allDay && t.dueTime && <span className="inline-flex items-center gap-1 tabular-nums"><Calendar size={13} strokeWidth={2.5} />{t.dueTime}</span>}
+                              {t.tags.map((tag) => <span key={tag} className="rounded px-2 py-0.5" style={{ background: 'var(--bg-hover)', color: 'var(--ink-secondary)' }}>#{tag}</span>)}
+                            </div>
+                          ) : null}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* Desktop full Calendar (unchanged) */}
+      <div className="hidden md:flex h-full w-full overflow-hidden">
       <div className="hidden w-[210px] shrink-0 flex-col border-r dd-divider lg:flex" style={{ background: 'var(--bg-panel)' }}>
         <div className="border-b dd-divider px-3.5 py-3 text-xs font-medium dd-muted">待排期任务 ({unscheduled.length})</div>
         <div className="flex-1 space-y-1.5 overflow-y-auto p-2.5">
@@ -357,6 +587,7 @@ export function CalendarView({ tasks, icsSubscriptions, settings, onSelectTask, 
             </div>
           </div>
         )}
+      </div>
       </div>
     </div>
   );

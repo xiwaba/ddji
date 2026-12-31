@@ -381,7 +381,8 @@ export function App() {
   const showMobileFab = !selectedTask && !mobileQuickAddOpen && !mobileMenuOpen && activeView.kind !== 'settings' && activeView.kind !== 'focus' && activeView.kind !== 'trash';
 
   return (
-    <div className="flex h-full w-full overflow-hidden">
+    <div className="relative flex h-full w-full overflow-hidden bg-black dark:bg-black">
+      <div className={`app-container flex h-full min-w-0 flex-1 overflow-hidden bg-canvas ambient-bg ${mobileQuickAddOpen || selectedTask ? 'shrunk' : ''}`}>
       <div className="hidden h-full md:block">{renderSidebar(false)}</div>
       {mobileMenuOpen && (
         <div className="fixed inset-0 z-40 flex md:hidden">
@@ -416,102 +417,102 @@ export function App() {
                 <button type="button" onClick={() => setMobileMenuOpen(true)} aria-label="打开导航菜单" className="rounded-lg p-1.5 cursor-pointer"><Menu size={20} /></button>
                 <span className="truncate text-[18px] font-semibold tracking-tight">{mobileTitle}</span>
               </div>
-              {listViewConfig && (
-                <button
-                  type="button"
-                  onClick={() => setMobileListActionsOpen((v) => !v)}
-                  aria-label="更多操作"
-                  className="rounded-lg p-1.5 cursor-pointer dd-muted"
-                >
-                  <MoreVertical size={19} />
-                </button>
-              )}
+              <div className="flex items-center gap-0.5">
+                {activeView.kind !== 'settings' && (
+                  <button
+                    type="button"
+                    onClick={() => setMobileSearchOpen(true)}
+                    aria-label="搜索任务"
+                    className="rounded-lg p-1.5 cursor-pointer dd-muted"
+                  >
+                    <Search size={19} />
+                  </button>
+                )}
+                {listViewConfig && (
+                  <button
+                    type="button"
+                    onClick={() => setMobileListActionsOpen((v) => !v)}
+                    aria-label="更多操作"
+                    className="rounded-lg p-1.5 cursor-pointer dd-muted"
+                  >
+                    <MoreVertical size={19} />
+                  </button>
+                )}
+              </div>
             </>
           )}
         </header>
 
         <div className="flex-1 overflow-hidden">{renderMain()}</div>
 
-        {showMobileFab && (
-          <button
-            type="button"
-            onClick={() => setMobileQuickAddOpen(true)}
-            aria-label="快速新建任务"
-            className="fixed right-5 bottom-[74px] z-20 flex h-14 w-14 items-center justify-center rounded-full text-white shadow-lg active:scale-95 transition-transform cursor-pointer md:hidden"
-            style={{ background: 'var(--accent)' }}
-          >
-            <Plus size={26} strokeWidth={2.5} />
-          </button>
-        )}
-
         <nav
           aria-label="底部导航"
-          className="dd-safe-bottom flex h-14 shrink-0 items-center justify-around border-t dd-divider md:hidden"
-          style={{ background: 'var(--bg-canvas)' }}
+          className="dd-floating-dock dd-dock-bottom dd-glass-dock fixed left-6 right-6 z-30 flex h-[68px] shrink-0 items-center justify-around rounded-[34px] md:hidden"
         >
           <button
             type="button"
             onClick={() => { setMobileSearchOpen(false); setSearchQuery(''); setActiveView(lastTaskView); }}
             aria-label="任务"
-            className="flex flex-1 flex-col items-center justify-center py-2 cursor-pointer"
+            className="flex flex-1 flex-col items-center justify-center gap-1 py-2 cursor-pointer transition-all active:scale-90"
             style={{ color: isTaskTabActive ? 'var(--accent)' : 'var(--ink-muted)' }}
           >
-            <CheckSquare size={22} />
+            <CheckSquare size={24} strokeWidth={isTaskTabActive ? 2.5 : 2} />
           </button>
           {settings.modules.calendar && (
             <button
               type="button"
               onClick={() => { setMobileSearchOpen(false); setSearchQuery(''); setActiveView({ kind: 'calendar' }); }}
               aria-label="日历"
-              className="flex flex-1 flex-col items-center justify-center py-2 cursor-pointer"
+              className="flex flex-1 flex-col items-center justify-center gap-1 py-2 cursor-pointer transition-all active:scale-90"
               style={{ color: !mobileSearchOpen && activeView.kind === 'calendar' ? 'var(--accent)' : 'var(--ink-muted)' }}
             >
-              <Calendar size={22} />
+              <Calendar size={24} strokeWidth={!mobileSearchOpen && activeView.kind === 'calendar' ? 2.5 : 2} />
             </button>
           )}
+
+          {showMobileFab && (
+            <button
+              type="button"
+              onClick={() => setMobileQuickAddOpen(true)}
+              aria-label="快速新建任务"
+              className="z-40 -mt-5 flex h-[56px] w-[56px] items-center justify-center rounded-[20px] text-white shadow-[0_10px_25px_-8px_rgba(99,102,241,0.6)] active:scale-75 transition-all duration-300 cursor-pointer hover:rounded-[16px]"
+              style={{ background: 'linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%)' }}
+            >
+              <Plus size={28} strokeWidth={2.5} />
+            </button>
+          )}
+
           {settings.modules.focus && (
             <button
               type="button"
               onClick={() => { setMobileSearchOpen(false); setSearchQuery(''); setActiveView({ kind: 'focus' }); }}
               aria-label="专注"
-              className="flex flex-1 flex-col items-center justify-center py-2 cursor-pointer"
+              className="flex flex-1 flex-col items-center justify-center gap-1 py-2 cursor-pointer transition-all active:scale-90"
               style={{ color: !mobileSearchOpen && activeView.kind === 'focus' ? 'var(--accent)' : 'var(--ink-muted)' }}
             >
-              <Timer size={22} />
+              <Timer size={24} strokeWidth={!mobileSearchOpen && activeView.kind === 'focus' ? 2.5 : 2} />
             </button>
           )}
           <button
             type="button"
-            onClick={() => setMobileSearchOpen(true)}
-            aria-label="搜索"
-            className="flex flex-1 flex-col items-center justify-center py-2 cursor-pointer"
-            style={{ color: mobileSearchOpen ? 'var(--accent)' : 'var(--ink-muted)' }}
-          >
-            <Search size={22} />
-          </button>
-          <button
-            type="button"
             onClick={() => { setMobileSearchOpen(false); setSearchQuery(''); setActiveView({ kind: 'settings' }); }}
             aria-label="设置"
-            className="flex flex-1 flex-col items-center justify-center py-2 cursor-pointer"
+            className="flex flex-1 flex-col items-center justify-center gap-1 py-2 cursor-pointer transition-all active:scale-90"
             style={{ color: !mobileSearchOpen && activeView.kind === 'settings' ? 'var(--accent)' : 'var(--ink-muted)' }}
           >
-            <Settings size={22} />
+            <Settings size={24} strokeWidth={!mobileSearchOpen && activeView.kind === 'settings' ? 2.5 : 2} />
           </button>
         </nav>
       </main>
+      </div>
 
       {mobileQuickAddOpen && (
-        <div className="fixed inset-0 z-40 flex flex-col justify-end bg-black/35 md:hidden" onClick={() => setMobileQuickAddOpen(false)}>
+        <div className="fixed inset-0 z-40 flex flex-col justify-end bg-black/45 backdrop-blur-lg md:hidden" onClick={() => setMobileQuickAddOpen(false)}>
           <div
             onClick={(e) => e.stopPropagation()}
-            className="dd-safe-bottom rounded-t-2xl border-t dd-divider p-3.5 shadow-2xl"
-            style={{ background: 'var(--bg-canvas)' }}
+            className="dd-safe-bottom dd-glass-sheet rounded-t-[36px] p-6 shadow-2xl animate-in slide-in-from-bottom duration-300"
           >
-            <div className="mb-2 flex items-center justify-between px-1">
-              <span className="text-xs font-medium dd-muted">快速新建任务</span>
-              <button type="button" onClick={() => setMobileQuickAddOpen(false)} aria-label="关闭新建" className="rounded p-1 dd-muted cursor-pointer"><X size={15} /></button>
-            </div>
+            <div className="w-10 h-1 rounded-full mx-auto -mt-2 mb-4" style={{ background: 'var(--border-strong)' }}></div>
             <QuickAddBar
               lists={lists}
               defaultListId={listViewConfig?.defaultListId ?? 'inbox'}

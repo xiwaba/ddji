@@ -13,6 +13,7 @@ import com.getcapacitor.BridgeActivity
 class MainActivity : BridgeActivity() {
     companion object {
         const val ACTION_QUICK_ADD = "com.ddji.app.ACTION_QUICK_ADD"
+        @Volatile var lastSafeBottomPx: Int = 0
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -33,7 +34,20 @@ class MainActivity : BridgeActivity() {
                 WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
             )
             val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
-            view.setPadding(bars.left, bars.top, bars.right, maxOf(bars.bottom, ime.bottom))
+            val imeOpen = insets.isVisible(WindowInsetsCompat.Type.ime()) || ime.bottom > bars.bottom
+            val bottomPad = if (imeOpen) ime.bottom else 0
+            view.setPadding(bars.left, bars.top, bars.right, bottomPad)
+            val density = resources.displayMetrics.density.coerceAtLeast(1f)
+            val safeBottomPx = if (imeOpen) 0 else (bars.bottom / density).toInt()
+            if (!imeOpen) lastSafeBottomPx = safeBottomPx
+            bridge?.webView?.post {
+                bridge?.webView?.evaluateJavascript(
+                    "document.documentElement.style.setProperty('--dd-safe-bottom','${safeBottomPx}px');" +
+                        "document.documentElement.classList.toggle('dd-ime-open',${imeOpen});" +
+                        "window.dispatchEvent(new CustomEvent('ddji-ime',{detail:{open:${imeOpen}}}));",
+                    null
+                )
+            }
             WindowInsetsCompat.CONSUMED
         }
         ViewCompat.requestApplyInsets(contentView)

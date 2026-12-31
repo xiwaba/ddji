@@ -138,4 +138,9 @@ class DdjiNativePlugin : Plugin() {
         activity?.runOnUiThread { (activity as? MainActivity)?.applySystemBarStyle(dark) }
         call.resolve(JSObject().put("ok", true))
     }
+
+    @PluginMethod
+    fun getSystemInsets(call: PluginCall) {
+        call.resolve(JSObject().put("safeBottomPx", MainActivity.lastSafeBottomPx))
+    }
 }

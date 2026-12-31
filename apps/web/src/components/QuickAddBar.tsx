@@ -1,5 +1,7 @@
 import {
+  addDays,
   formatChineseDateLabel,
+  formatLocalDate,
   formatRepeatRuleLabel,
   normalizeSpokenTaskText,
   parseTaskInput,
@@ -8,7 +10,7 @@ import {
   type TaskList,
   type VoiceSettings,
 } from '@ddji/core';
-import { Calendar, Clock, Flag, Folder, Hash, Loader2, Mic, Plus, Repeat, Square } from 'lucide-react';
+import { ArrowUp, Calendar, Clock, Flag, Folder, Hash, Loader2, Mic, Plus, Repeat, Square } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { CreateTaskInput } from '../db/database.js';
 import {
@@ -31,6 +33,7 @@ interface QuickAddBarProps {
   onOpenSettings?: () => void;
   onAdd: (input: CreateTaskInput) => Promise<void>;
   inputRef?: React.RefObject<HTMLInputElement | null>;
+  variant?: 'default' | 'mobileSheet';
 }
 
 function Chip({ icon, label, accent, color }: { icon: ReactNode; label: string; accent?: boolean; color?: string }) {
@@ -51,10 +54,13 @@ function Chip({ icon, label, accent, color }: { icon: ReactNode; label: string; 
 export function QuickAddBar({
   lists, defaultListId, defaultDueDate = null, defaultPriority = 0,
   placeholder = '添加任务，例如：明天下午3点 开会 #工作 !高 每周一',
-  voiceSettings, onOpenSettings, onAdd, inputRef,
+  voiceSettings, onOpenSettings, onAdd, inputRef, variant = 'default',
 }: QuickAddBarProps) {
   const [value, setValue] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [pickedDue, setPickedDue] = useState<string | null>(defaultDueDate);
+  const [pickedPriority, setPickedPriority] = useState<Priority>(defaultPriority);
+  const [pickedListId, setPickedListId] = useState<string>(defaultListId);
   const [voicePhase, setVoicePhase] = useState<'idle' | 'recording' | 'transcribing'>('idle');
   const [recordSec, setRecordSec] = useState(0);
   const [audioLevel, setAudioLevel] = useState(0);
@@ -76,9 +82,12 @@ export function QuickAddBar({
     setSubmitting(true);
     try {
       const r = parseTaskInput(trimmed, { lists });
+      const effectiveDue = variant === 'mobileSheet' ? pickedDue : defaultDueDate;
+      const effectivePriority = variant === 'mobileSheet' ? pickedPriority : defaultPriority;
+      const effectiveList = variant === 'mobileSheet' ? pickedListId : defaultListId;
       await onAdd({
-        listId: r.listId ?? defaultListId, title: r.title, priority: r.priority ?? defaultPriority,
-        dueDate: r.dueDate ?? defaultDueDate, dueTime: r.dueTime, startDate: r.dueDate ?? defaultDueDate,
+        listId: r.listId ?? effectiveList, title: r.title, priority: r.priority ?? effectivePriority,
+        dueDate: r.dueDate ?? effectiveDue, dueTime: r.dueTime, startDate: r.dueDate ?? effectiveDue,
         startTime: r.startTime, durationMinutes: r.durationMinutes, allDay: r.allDay, repeat: r.repeat, tags: r.tags,
       });
       setValue('');
@@ -169,6 +178,150 @@ export function QuickAddBar({
 
   const isRec = voicePhase === 'recording';
   const isBusy = voicePhase === 'transcribing';
+  const todayYmd = formatLocalDate(new Date());
+  const tomorrowYmd = addDays(todayYmd, 1);
+  const activeLists = useMemo(() => lists.filter((l) => !l.deletedAt).sort((a, b) => a.sortOrder - b.sortOrder), [lists]);
+  const currentListName = activeLists.find((l) => l.id === pickedListId)?.name ?? '收集箱';
+
+  const cycleMobileDate = () => {
+    if (!pickedDue) setPickedDue(todayYmd);
+    else if (pickedDue === todayYmd) setPickedDue(tomorrowYmd);
+    else setPickedDue(null);
+  };
+  const cycleMobilePriority = () => {
+    const order: Priority[] = [0, 3, 2, 1];
+    setPickedPriority(order[(order.indexOf(pickedPriority) + 1) % order.length]);
+  };
+  const cycleMobileList = () => {
+    if (activeLists.length <= 1) return;
+    const idx = activeLists.findIndex((l) => l.id === pickedListId);
+    setPickedListId(activeLists[(idx + 1) % activeLists.length].id);
+  };
+
+  if (variant === 'mobileSheet') {
+    return (
+      <form
+        onSubmit={async (e) => {
+          e.preventDefault();
+          if (!value.trim() || submitting || isBusy) return;
+          if (isRec) handleCancelVoice();
+          await commitTaskText(value);
+        }}
+        className="flex flex-col"
+      >
+        <input
+          ref={inputRef}
+          type="text"
+          value={value}
+          onChange={(e) => { setValue(e.target.value); if (voiceNotice) setVoiceNotice(null); }}
+          placeholder={isRec ? '正在录音… 点击红色方块停止' : isBusy ? '正在识别语音…' : '准备做什么？'}
+          className="w-full bg-transparent px-4 pt-4 pb-3 text-[16px] outline-none placeholder:opacity-50"
+        />
+
+        {hasChips && parsed && (
+          <div className="flex flex-wrap items-center gap-1.5 px-4 pb-2.5 text-[11px]">
+            {parsed.dueDate && <Chip icon={<Calendar size={11} />} label={formatChineseDateLabel(parsed.dueDate)} accent />}
+            {parsed.dueTime && <Chip icon={<Clock size={11} />} label={`${parsed.dueTime}${parsed.durationMinutes ? ` (${parsed.durationMinutes}m)` : ''}`} accent />}
+            {parsed.repeat && <Chip icon={<Repeat size={11} />} label={formatRepeatRuleLabel(parsed.repeat)} />}
+            {parsed.priority !== null && <Chip icon={<Flag size={11} />} label={PRIORITY_META[parsed.priority].shortLabel} color={PRIORITY_META[parsed.priority].color} />}
+            {parsed.tags.map((tag) => <Chip key={tag} icon={<Hash size={11} />} label={tag} />)}
+            {parsed.listName && <Chip icon={<Folder size={11} />} label={parsed.listName} />}
+          </div>
+        )}
+
+        {isRec && (
+          <div className="flex items-center justify-between px-4 pb-2 text-xs" style={{ color: 'var(--danger)' }}>
+            <span className="tabular-nums font-medium">
+              录音中 {String(Math.floor(recordSec / 60)).padStart(2, '0')}:{String(recordSec % 60).padStart(2, '0')}
+            </span>
+            <div className="flex items-center gap-3">
+              <button type="button" onClick={() => void handleToggleVoice()} className="rounded-full px-2.5 py-0.5 text-[11px] font-medium text-white cursor-pointer" style={{ background: 'var(--danger)' }}>完成</button>
+              <button type="button" onClick={handleCancelVoice} className="text-[11px] dd-muted cursor-pointer">取消</button>
+            </div>
+          </div>
+        )}
+
+        {isBusy && (
+          <div className="flex items-center gap-2 px-4 pb-2 text-xs" style={{ color: 'var(--accent-ink)' }}>
+            <Loader2 size={13} className="animate-spin" /><span>正在转写语音…</span>
+          </div>
+        )}
+
+        {voiceNotice && voicePhase === 'idle' && (
+          <div className="flex items-center justify-between gap-2 px-4 pb-2 text-[11px] dd-muted">
+            <span className="truncate">{voiceNotice.text}</span>
+            {voiceNotice.needsConfig && onOpenSettings && (
+              <button type="button" onClick={onOpenSettings} className="shrink-0 font-medium cursor-pointer" style={{ color: 'var(--accent)' }}>去配置</button>
+            )}
+          </div>
+        )}
+
+        <div className="flex h-12 items-center justify-between px-3 pb-1">
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={cycleMobileDate}
+              className="inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-xs font-medium cursor-pointer"
+              style={{ color: pickedDue ? 'var(--accent)' : 'var(--ink-muted)' }}
+            >
+              <Calendar size={17} />
+              <span>{pickedDue ? formatChineseDateLabel(pickedDue, todayYmd) : '日期'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={cycleMobilePriority}
+              aria-label="切换优先级"
+              className="rounded-lg p-2 cursor-pointer"
+              style={{ color: pickedPriority > 0 ? PRIORITY_META[pickedPriority].color : 'var(--ink-muted)' }}
+            >
+              <Flag size={17} />
+            </button>
+            <button
+              type="button"
+              onClick={() => { setValue((v) => `${v}${v && !v.endsWith(' ') ? ' ' : ''}#`); inputRef?.current?.focus(); }}
+              aria-label="添加标签"
+              className="rounded-lg p-2 cursor-pointer dd-muted"
+            >
+              <Hash size={17} />
+            </button>
+            <button
+              type="button"
+              onClick={cycleMobileList}
+              className="inline-flex max-w-[92px] items-center gap-1 rounded-lg px-2 py-1.5 text-xs cursor-pointer dd-muted"
+            >
+              <Folder size={16} className="shrink-0" />
+              <span className="truncate">{currentListName}</span>
+            </button>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => void handleToggleVoice()}
+              disabled={isBusy}
+              aria-label={isRec ? '停止录音' : '语音速记'}
+              className={`inline-flex h-9 w-9 items-center justify-center rounded-full cursor-pointer ${isRec ? 'animate-pulse' : ''}`}
+              style={{
+                background: isRec ? 'color-mix(in srgb, var(--danger) 15%, transparent)' : 'transparent',
+                color: isRec ? 'var(--danger)' : 'var(--ink-muted)',
+              }}
+            >
+              {isBusy ? <Loader2 size={17} className="animate-spin" /> : isRec ? <Square size={14} fill="currentColor" /> : <Mic size={19} />}
+            </button>
+            <button
+              type="submit"
+              disabled={!value.trim() || submitting || isBusy}
+              aria-label="添加任务"
+              className="flex h-9 w-9 items-center justify-center rounded-full text-white disabled:opacity-35 cursor-pointer"
+              style={{ background: 'var(--accent)' }}
+            >
+              <ArrowUp size={18} strokeWidth={2.5} />
+            </button>
+          </div>
+        </div>
+      </form>
+    );
+  }
 
   return (
     <form

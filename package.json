@@ -1,6 +1,6 @@
 {
   "name": "ddji-monorepo",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "private": true,
   "description": "DD记（ddji）— 零费用、极简轻量、多端原生、本地优先（Local-First）待办与专注应用",
   "workspaces": [

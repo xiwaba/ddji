@@ -1,6 +1,6 @@
 {
   "name": "@ddji/api",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "type": "module",
   "private": true,
   "scripts": {
@@ -12,7 +12,7 @@
     "db:migrate:remote": "wrangler d1 migrations apply ddji-db --remote"
   },
   "dependencies": {
-    "@ddji/core": "0.1.2",
+    "@ddji/core": "0.1.3",
     "hono": "^4.7.5",
     "zod": "^3.24.2"
   },

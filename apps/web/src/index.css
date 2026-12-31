@@ -2,6 +2,7 @@
 
 :root {
   color-scheme: light;
+  --dd-safe-bottom: env(safe-area-inset-bottom, 0px);
   --bg-sidebar: #f7f8fa;
   --bg-canvas: #ffffff;
   --bg-mobile-canvas: #f4f6fa;
@@ -96,16 +97,25 @@
   }
   .dd-muted { color: var(--ink-muted); }
   .dd-divider { border-color: var(--border-subtle); }
-  .dd-mobile-canvas { background: var(--bg-mobile-canvas); }
+  .dd-mobile-canvas { background: transparent; }
   .dd-safe-top { padding-top: env(safe-area-inset-top); }
-  .dd-safe-bottom { padding-bottom: env(safe-area-inset-bottom); }
+  .dd-safe-bottom { padding-bottom: var(--dd-safe-bottom); }
+  .dd-dock-bottom { bottom: calc(1.25rem + var(--dd-safe-bottom)); }
 }
+
+:root.dd-ime-open .dd-floating-dock { display: none; }
 
 @media (min-width: 768px) {
   .dd-mobile-canvas { background: var(--bg-canvas); }
 }
 
-:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (max-width: 767px) {
+  * { scrollbar-width: none; }
+  *::-webkit-scrollbar { display: none; }
+}
+
+input:focus, textarea:focus, select:focus { outline: none; }
+:focus-visible:not(input):not(textarea):not(select) { outline: 2px solid var(--accent); outline-offset: 2px; }
 .tabular-nums { font-variant-numeric: tabular-nums; }
 
 ::-webkit-scrollbar { width: 6px; height: 6px; }
@@ -117,4 +127,79 @@
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}
+
+@layer utilities {
+  .bg-canvas {
+    background-color: var(--bg-canvas);
+  }
+  .app-container {
+    transition: transform 0.4s cubic-bezier(0.32, 0.72, 0, 1), border-radius 0.4s cubic-bezier(0.32, 0.72, 0, 1);
+  }
+  @media (max-width: 767px) {
+    .app-container.shrunk {
+      transform: scale(0.93) translateY(12px);
+      border-radius: 32px;
+      overflow: hidden;
+      box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
+    }
+  }
+  .dd-glass-card {
+    background: rgba(255, 255, 255, 0.56);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    border: 1px solid rgba(255, 255, 255, 0.68);
+    box-shadow: 0 10px 30px -10px rgba(15, 23, 42, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.85);
+  }
+  .dark .dd-glass-card {
+    background: rgba(28, 33, 43, 0.64);
+    border: 1px solid rgba(255, 255, 255, 0.09);
+    box-shadow: 0 10px 30px -10px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  }
+  .dd-glass-dock {
+    background: rgba(255, 255, 255, 0.78);
+    backdrop-filter: blur(24px);
+    -webkit-backdrop-filter: blur(24px);
+    border: 1px solid rgba(255, 255, 255, 0.55);
+    box-shadow: 0 20px 40px -15px rgba(15, 23, 42, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.85);
+  }
+  .dark .dd-glass-dock {
+    background: rgba(24, 28, 36, 0.82);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    box-shadow: 0 20px 40px -15px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  }
+  .dd-glass-sheet {
+    background: rgba(255, 255, 255, 0.88);
+    backdrop-filter: blur(30px);
+    -webkit-backdrop-filter: blur(30px);
+    border-top: 1px solid rgba(255, 255, 255, 0.65);
+  }
+  .dark .dd-glass-sheet {
+    background: rgba(24, 28, 36, 0.92);
+    border-top: 1px solid rgba(255, 255, 255, 0.12);
+  }
+  .glass-panel {
+    background: rgba(255, 255, 255, 0.65);
+    backdrop-filter: blur(24px);
+    -webkit-backdrop-filter: blur(24px);
+    border: 1px solid rgba(255, 255, 255, 0.4);
+    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.05);
+  }
+  .dark .glass-panel {
+    background: rgba(30, 30, 30, 0.65);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
+  }
+  .ambient-bg {
+    background: radial-gradient(circle at 0% 0%, rgba(99, 102, 241, 0.15), transparent 50%),
+                radial-gradient(circle at 100% 100%, rgba(168, 85, 247, 0.15), transparent 50%),
+                radial-gradient(circle at 50% 50%, rgba(236, 72, 153, 0.05), transparent 50%),
+                #f8fafc;
+  }
+  .dark .ambient-bg {
+    background: radial-gradient(circle at 0% 0%, rgba(99, 102, 241, 0.2), transparent 50%),
+                radial-gradient(circle at 100% 100%, rgba(168, 85, 247, 0.2), transparent 50%),
+                radial-gradient(circle at 50% 50%, rgba(236, 72, 153, 0.1), transparent 50%),
+                #0f172a;
+  }
 }
