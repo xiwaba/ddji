@@ -55,4 +55,9 @@ describe('repeat rules', () => {
     expect(formatRepeatRuleLabel(null)).toBe('');
     expect(formatRepeatRuleLabel({ frequency: 'weekly', interval: 2, daysOfWeek: [1, 4] })).toBe('每2周一、四');
   });
+
+  it('supports repeat from completion date (overdue task advances from referenceDate)', () => {
+    expect(computeNextOccurrence('2026-12-20', { frequency: 'daily', interval: 7, from: 'completed' }, '2026-12-31')).toBe('2027-01-07');
+    expect(computeNextOccurrence('2026-12-20', { frequency: 'daily', interval: 7 }, '2026-12-31')).toBe('2026-12-27');
+  });
 });

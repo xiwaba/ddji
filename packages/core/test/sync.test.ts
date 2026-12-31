@@ -69,5 +69,8 @@ describe('sync & task helpers', () => {
 
     const sorted = sortTasksForView([tDone, tOverdue, tToday]);
     expect(sorted.map((t) => t.id)).toEqual(['2', '1', '3']);
+
+    const tPinned = { ...base, id: '4', priority: 0 as const, pinned: true };
+    expect(sortTasksForView([tToday, tPinned, tDone]).map((t) => t.id)).toEqual(['4', '2', '3']);
   });
 });

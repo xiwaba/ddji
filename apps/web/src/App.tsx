@@ -21,9 +21,10 @@ import { ShortcutsModal } from './components/ShortcutsModal.js';
 import { Sidebar, type NavView } from './components/Sidebar.js';
 import { TaskInspector } from './components/TaskInspector.js';
 import { TaskListView } from './components/TaskListView.js';
+import { TrashView } from './components/TrashView.js';
 import {
-  createColumn, createList, createTask, db, deleteColumn, deleteList, deleteTask,
-  ensureSeeded, recordFocusSession, restoreTask, toggleTaskComplete, updateColumn,
+  bulkDeleteTasks, bulkUpdateTasks, createColumn, createList, createTask, db, deleteColumn, deleteList, deleteTask,
+  duplicateTask, emptyTrash, ensureSeeded, permanentlyDeleteTask, recordFocusSession, restoreTask, toggleTaskComplete, updateColumn,
   updateList, updateSettings, updateTask,
 } from './db/database.js';
 import {
@@ -184,6 +185,12 @@ export function App() {
     if (activeView.kind === 'upcoming') {
       return { title: '未来 7 天', subtitle: '包含已逾期与未来一周的日程安排。', defaultListId: 'inbox', defaultDueDate: todayYmd, tasks: nonDeletedTasks.filter((t) => isTaskDueWithinDays(t, 7, todayYmd) || isTaskOverdue(t, todayYmd)), reorderable: true };
     }
+    if (activeView.kind === 'all') {
+      return { title: '全部任务', subtitle: `共 ${nonDeletedTasks.filter((t) => t.status === 'todo').length} 项待办`, defaultListId: 'inbox', tasks: nonDeletedTasks, reorderable: true };
+    }
+    if (activeView.kind === 'tag') {
+      return { title: `#${activeView.tag}`, subtitle: '跨清单标签视图', defaultListId: 'inbox', tasks: nonDeletedTasks.filter((t) => t.tags.includes(activeView.tag)), reorderable: true };
+    }
     if (activeView.kind === 'list') {
       const list = lists.find((l) => l.id === activeView.listId);
       return { title: list?.name ?? '清单', currentList: list, defaultListId: activeView.listId, tasks: nonDeletedTasks.filter((t) => t.listId === activeView.listId), reorderable: true };
@@ -241,7 +248,7 @@ export function App() {
       activeView={activeView}
       onSelect={(v) => { setSearchQuery(''); setActiveView(v); if (isMobile) setMobileMenuOpen(false); }}
       lists={lists}
-      tasks={nonDeletedTasks}
+      tasks={tasks}
       modules={settings.modules}
       searchQuery={searchQuery}
       onSearchChange={setSearchQuery}
@@ -285,8 +292,17 @@ export function App() {
           canSwitchKanban={settings.modules.kanban}
           groupByDate={activeView.kind === 'upcoming' && !searchQuery.trim()}
           onPostponeOverdue={async (ids) => {
-            await Promise.all(ids.map((id) => updateTask(id, { dueDate: todayYmd, startDate: todayYmd })));
+            await bulkUpdateTasks(ids, { dueDate: todayYmd, startDate: todayYmd });
             showToast(`已将 ${ids.length} 条逾期任务顺延到今天`);
+          }}
+          onBulkUpdate={async (ids, patch) => {
+            await bulkUpdateTasks(ids, patch);
+            showToast(`已批量更新 ${ids.length} 条任务`);
+          }}
+          onBulkDelete={async (ids) => {
+            await bulkDeleteTasks(ids);
+            if (selectedTaskId && ids.includes(selectedTaskId)) setSelectedTaskId(null);
+            showToast(`已将 ${ids.length} 条任务移入垃圾桶`);
           }}
           tasks={listViewConfig.tasks}
           lists={lists}
@@ -304,6 +320,16 @@ export function App() {
       );
     }
     switch (activeView.kind) {
+      case 'trash':
+        return (
+          <TrashView
+            tasks={tasks}
+            lists={lists}
+            onRestore={async (id) => { await restoreTask(id); showToast('已恢复任务到原清单'); }}
+            onPermanentDelete={async (id) => { await permanentlyDeleteTask(id); showToast('已彻底删除任务'); }}
+            onEmptyTrash={async () => { const n = await emptyTrash(); showToast(`已清空 ${n} 条已删除任务`); }}
+          />
+        );
       case 'calendar':
         return <CalendarView tasks={nonDeletedTasks} icsSubscriptions={icsSubscriptions} settings={settings} onSelectTask={setSelectedTaskId} onAddTask={async (i) => { await createTask(i); }} onScheduleTask={async (id, patch) => { await updateTask(id, patch); }} />;
       case 'matrix':
@@ -342,6 +368,10 @@ export function App() {
             onClose={() => setSelectedTaskId(null)}
             onUpdate={async (id, patch) => { await updateTask(id, patch); }}
             onToggleComplete={handleToggleComplete}
+            onDuplicate={async (id) => {
+              const copy = await duplicateTask(id);
+              if (copy) { setSelectedTaskId(copy.id); showToast('已复制任务'); }
+            }}
             onDelete={handleDeleteTask}
             onStartFocus={settings.modules.focus ? (id) => { setFocusTaskId(id); setActiveView({ kind: 'focus' }); } : undefined}
           />

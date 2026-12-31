@@ -26,6 +26,8 @@ export interface RepeatRule {
   daysOfWeek?: number[];
   dayOfMonth?: number;
   endDate?: string | null;
+  /** 'due' 按原到期日顺延（默认）；'completed' 按实际完成日顺延 */
+  from?: 'due' | 'completed';
 }
 
 export interface Subtask { id: string; title: string; completed: boolean; sortOrder: number }
@@ -48,6 +50,7 @@ export interface Task extends BaseEntity {
   subtasks: Subtask[];
   /** 到期前多少分钟提醒（0 = 准点） */
   reminderOffsetMinutes?: number | null;
+  pinned?: boolean;
   sortOrder: number;
   completedAt?: string | null;
 }

@@ -9,11 +9,10 @@ import { runReminderSweep } from '../src/lib/webhook.js';
 function createSqliteD1(): D1Database {
   const db = new DatabaseSync(':memory:');
   db.exec('PRAGMA foreign_keys = ON;');
-  const migrationSql = fs.readFileSync(
-    path.resolve(__dirname, '../migrations/0001_init.sql'),
-    'utf-8',
-  );
-  db.exec(migrationSql);
+  const migDir = path.resolve(__dirname, '../migrations');
+  for (const file of fs.readdirSync(migDir).filter((f) => f.endsWith('.sql')).sort()) {
+    db.exec(fs.readFileSync(path.join(migDir, file), 'utf-8'));
+  }
 
   const makeStatement = (sql: string, params: unknown[] = []) => ({
     bind(...nextParams: unknown[]) {
@@ -144,6 +143,7 @@ describe('apps/api integration (Hono + SQLite D1 shim)', () => {
             {
               id: 'task-1', listId: 'list-1', columnId: 'col-1', title: 'Alice task v1', notes: '', priority: 2,
               status: 'todo', dueDate: '2026-12-29', dueTime: '15:00', allDay: false, tags: ['工作'], subtasks: [],
+              repeat: { frequency: 'daily', interval: 7, from: 'completed' }, pinned: true,
               reminderOffsetMinutes: 10, sortOrder: 0,
               createdAt: '2026-12-29T10:00:00.000Z', updatedAt: '2026-12-29T10:00:00.000Z',
             },
@@ -240,11 +240,13 @@ describe('apps/api integration (Hono + SQLite D1 shim)', () => {
 
     // Pull initial state and capture cursor
     const pull1 = (await (await req('/api/sync/pull', { headers: { Authorization: `Bearer ${aliceToken}` } })).json()) as {
-      changes: { tasks: Array<{ title: string; deletedAt: string | null }> };
+      changes: { tasks: Array<{ title: string; deletedAt: string | null; pinned?: boolean; repeat?: { from?: string } | null }> };
       nextCursor: string;
     };
     expect(pull1.changes.tasks[0].title).toBe('Alice task v1');
     expect(pull1.changes.tasks[0].deletedAt).toBeNull();
+    expect(pull1.changes.tasks[0].pinned).toBe(true);
+    expect(pull1.changes.tasks[0].repeat?.from).toBe('completed');
 
     // Alice soft-deletes task-1 -> propagated cleanly to incremental pull
     const delPush = (await (

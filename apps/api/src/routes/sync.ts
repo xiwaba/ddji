@@ -51,6 +51,7 @@ const repeatSchema = z.object({
   daysOfWeek: z.array(intRange(0, 6)).optional(),
   dayOfMonth: intRange(1, 31).optional(),
   endDate: optStr(32),
+  from: z.enum(['due', 'completed']).optional(),
 }).nullable().optional();
 
 const subtaskSchema = z.object({ id: idStr, title: z.string().max(300), completed: z.boolean(), sortOrder: z.number().int() });
@@ -73,6 +74,7 @@ const taskSchema = z.object({
   tags: z.array(z.string().max(64)).max(50).default([]),
   subtasks: z.array(subtaskSchema).max(200).default([]),
   reminderOffsetMinutes: intRange(0, 10080).nullable().optional(),
+  pinned: z.boolean().optional(),
   sortOrder: z.number().int().default(0),
   completedAt: nullableIso,
 });
@@ -174,7 +176,7 @@ const UPSERT_SQL = {
       'id', 'user_id', 'list_id', 'column_id', 'title', 'notes', 'priority', 'status',
       'due_date', 'due_time', 'start_date', 'start_time', 'duration_minutes', 'all_day',
       'repeat_json', 'tags_json', 'subtasks_json', 'reminder_offset_minutes', 'reminder_at',
-      'sort_order', 'completed_at', 'created_at', 'updated_at', 'deleted_at',
+      'pinned', 'sort_order', 'completed_at', 'created_at', 'updated_at', 'deleted_at',
     ],
     'reminder_sent_at = CASE WHEN tasks.reminder_at IS NOT excluded.reminder_at THEN NULL ELSE tasks.reminder_sent_at END',
   ),
@@ -260,7 +262,7 @@ syncRoutes.get('/pull', async (c) => {
     durationMinutes: colNum(r.duration_minutes), allDay: Boolean(r.all_day),
     repeat: safeJson<RepeatRule | null>(r.repeat_json, null), tags: safeJson<string[]>(r.tags_json, []),
     subtasks: safeJson<Subtask[]>(r.subtasks_json, []), reminderOffsetMinutes: colNum(r.reminder_offset_minutes),
-    sortOrder: Number(r.sort_order), completedAt: colStr(r.completed_at),
+    pinned: Boolean(r.pinned), sortOrder: Number(r.sort_order), completedAt: colStr(r.completed_at),
   }));
   const focusSessions: FocusSession[] = take(focusRes, (r) => ({
     ...mapBase(r), taskId: colStr(r.task_id), mode: r.mode === 'stopwatch' ? 'stopwatch' : 'pomodoro',
@@ -315,7 +317,7 @@ syncRoutes.post('/push', async (c) => {
       { dueDate: x.dueDate ?? null, dueTime: x.dueTime ?? null, allDay: x.allDay, reminderOffsetMinutes: x.reminderOffsetMinutes ?? null, status: x.status, deletedAt: x.deletedAt ?? null },
       tzOffset,
     ),
-    x.sortOrder, x.completedAt ?? null, x.createdAt, x.updatedAt, x.deletedAt ?? null,
+    x.pinned ? 1 : 0, x.sortOrder, x.completedAt ?? null, x.createdAt, x.updatedAt, x.deletedAt ?? null,
   ]);
   await upsertWithLww(db, userId, 'focus_sessions', changes.focusSessions, results.focusSessions, UPSERT_SQL.focusSessions, (x) => [
     x.id, userId, x.taskId ?? null, x.mode, x.targetMinutes, x.durationSeconds,

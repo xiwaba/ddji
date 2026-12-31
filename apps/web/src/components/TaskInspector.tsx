@@ -8,7 +8,7 @@ import {
   type Task,
   type TaskList,
 } from '@ddji/core';
-import { Bell, Check, Plus, Repeat, Timer, Trash2, X } from 'lucide-react';
+import { Bell, Check, Copy, GripVertical, Pin, Plus, Repeat, Timer, Trash2, X } from 'lucide-react';
 import { useState } from 'react';
 import { MarkdownPreview } from '../lib/markdown.js';
 
@@ -19,6 +19,7 @@ interface TaskInspectorProps {
   onClose: () => void;
   onUpdate: (id: string, patch: Partial<Omit<Task, 'id' | 'createdAt'>>) => Promise<void>;
   onToggleComplete: (id: string) => Promise<void>;
+  onDuplicate?: (id: string) => Promise<void>;
   onDelete: (id: string) => Promise<void>;
   onStartFocus?: (taskId: string) => void;
 }
@@ -26,11 +27,12 @@ interface TaskInspectorProps {
 const PRIORITIES: Priority[] = [3, 2, 1, 0];
 
 export function TaskInspector({
-  task, lists, columns, onClose, onUpdate, onToggleComplete, onDelete, onStartFocus,
+  task, lists, columns, onClose, onUpdate, onToggleComplete, onDuplicate, onDelete, onStartFocus,
 }: TaskInspectorProps) {
   const [newSubtask, setNewSubtask] = useState('');
   const [newTag, setNewTag] = useState('');
   const [noteTab, setNoteTab] = useState<'edit' | 'preview'>(task.notes ? 'preview' : 'edit');
+  const [dragSubId, setDragSubId] = useState<string | null>(null);
 
   const activeLists = lists.filter((l) => !l.deletedAt).sort((a, b) => a.sortOrder - b.sortOrder);
   const listColumns = columns.filter((c) => !c.deletedAt && c.listId === task.listId).sort((a, b) => a.sortOrder - b.sortOrder);
@@ -56,6 +58,21 @@ export function TaskInspector({
         </div>
 
         <div className="flex items-center gap-1">
+          <button
+            type="button"
+            onClick={() => void onUpdate(task.id, { pinned: !task.pinned })}
+            title={task.pinned ? '取消置顶' : '置顶任务'}
+            aria-label={task.pinned ? '取消置顶' : '置顶任务'}
+            className="rounded-md p-1.5 hover:opacity-80 cursor-pointer"
+            style={{ color: task.pinned ? 'var(--accent)' : 'var(--ink-muted)', background: task.pinned ? 'var(--bg-active)' : 'transparent' }}
+          >
+            <Pin size={14} />
+          </button>
+          {onDuplicate && (
+            <button type="button" onClick={() => void onDuplicate(task.id)} title="复制任务" aria-label="复制任务" className="rounded-md p-1.5 hover:opacity-80 cursor-pointer dd-muted">
+              <Copy size={14} />
+            </button>
+          )}
           {onStartFocus && (
             <button type="button" onClick={() => onStartFocus(task.id)} title="绑定此任务开始番茄专注" className="rounded-md p-1.5 hover:opacity-80 cursor-pointer dd-muted">
               <Timer size={15} />
@@ -220,6 +237,23 @@ export function TaskInspector({
                   })}
                 </div>
               )}
+              <div className="flex items-center gap-1.5 text-[11px]">
+                <span className="dd-muted">推算基准：</span>
+                {([['due', '按原到期日'], ['completed', '按完成日期']] as const).map(([mode, lbl]) => {
+                  const active = (task.repeat?.from ?? 'due') === mode;
+                  return (
+                    <button
+                      key={mode}
+                      type="button"
+                      onClick={() => void onUpdate(task.id, { repeat: { ...task.repeat!, from: mode } })}
+                      className="dd-btn px-2 py-0.5"
+                      style={{ borderColor: active ? 'var(--accent)' : undefined, background: active ? 'var(--bg-active)' : undefined, color: active ? 'var(--accent-ink)' : 'var(--ink-muted)' }}
+                    >
+                      {lbl}
+                    </button>
+                  );
+                })}
+              </div>
               <div className="text-[11px]" style={{ color: 'var(--accent-ink)' }}>
                 当前重复：{formatRepeatRuleLabel(task.repeat)}（勾选完成后自动生成下次任务）
               </div>
@@ -270,7 +304,29 @@ export function TaskInspector({
           </div>
           <div className="space-y-1">
             {task.subtasks.map((sub) => (
-              <div key={sub.id} className="group flex items-center gap-2 rounded-lg px-2 py-1" style={{ background: 'var(--bg-canvas)' }}>
+              <div
+                key={sub.id}
+                draggable
+                onDragStart={() => setDragSubId(sub.id)}
+                onDragOver={(e) => { if (dragSubId && dragSubId !== sub.id) e.preventDefault(); }}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  if (!dragSubId || dragSubId === sub.id) return;
+                  const fromIdx = task.subtasks.findIndex((s) => s.id === dragSubId);
+                  const toIdx = task.subtasks.findIndex((s) => s.id === sub.id);
+                  if (fromIdx !== -1 && toIdx !== -1) {
+                    const next = [...task.subtasks];
+                    const [moved] = next.splice(fromIdx, 1);
+                    next.splice(toIdx, 0, moved);
+                    void onUpdate(task.id, { subtasks: next.map((s, idx) => ({ ...s, sortOrder: idx })) });
+                  }
+                  setDragSubId(null);
+                }}
+                onDragEnd={() => setDragSubId(null)}
+                className="group flex items-center gap-1.5 rounded-lg px-2 py-1"
+                style={{ background: 'var(--bg-canvas)', opacity: dragSubId === sub.id ? 0.45 : 1 }}
+              >
+                <GripVertical size={12} className="shrink-0 opacity-35 group-hover:opacity-80 cursor-grab" />
                 <button
                   type="button"
                   onClick={() => void onUpdate(task.id, { subtasks: task.subtasks.map((s) => (s.id === sub.id ? { ...s, completed: !s.completed } : s)) })}

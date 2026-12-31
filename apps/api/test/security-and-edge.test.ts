@@ -10,7 +10,10 @@ import { runReminderSweep } from '../src/lib/webhook.js';
 function createSqliteD1(): D1Database {
   const db = new DatabaseSync(':memory:');
   db.exec('PRAGMA foreign_keys = ON;');
-  db.exec(fs.readFileSync(path.resolve(__dirname, '../migrations/0001_init.sql'), 'utf-8'));
+  const migDir = path.resolve(__dirname, '../migrations');
+  for (const file of fs.readdirSync(migDir).filter((f) => f.endsWith('.sql')).sort()) {
+    db.exec(fs.readFileSync(path.join(migDir, file), 'utf-8'));
+  }
   const make = (sql: string, params: unknown[] = []) => ({
     bind: (...p: unknown[]) => make(sql, p),
     async first<T>() { return ((db.prepare(sql).get(...(params as never[])) as T | undefined) ?? null); },

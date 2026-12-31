@@ -273,27 +273,87 @@ export function CalendarView({ tasks, icsSubscriptions, settings, onSelectTask, 
                 );
               })}
 
-              {HOURS.map((hour) => {
-                const hh = `${String(hour).padStart(2, '0')}:00`;
-                return (
-                  <div key={hour} className="contents">
-                    <div className="h-14 border-r border-b dd-divider px-1.5 pt-1 text-right text-[10px] tabular-nums dd-muted">{hh}</div>
-                    {cols.map((ymd) => (
-                      <div
-                        key={`${ymd}-${hour}`}
-                        onDragOver={(e) => e.preventDefault()}
-                        onDrop={(e) => { e.preventDefault(); void dropTo(ymd, hour); }}
-                        onDoubleClick={() => setQuickSlot({ date: ymd, time: hh })}
-                        title="双击或拖入任务安排到此时间块"
-                        className="h-14 border-r border-b dd-divider p-1 space-y-0.5"
-                      >
-                        {eventsForDay(ymd).filter((ev) => !ev.allDay && ev.startTime && Number(ev.startTime.slice(0, 2)) === hour).map((ev) => renderIcsPill(ev, true))}
-                        {tasksForDay(ymd).filter((t) => !t.allDay && t.dueTime && Number(t.dueTime.slice(0, 2)) === hour).map((t) => renderTaskPill(t, true))}
-                      </div>
-                    ))}
-                  </div>
-                );
-              })}
+              <div className="contents">
+                {/* Left hour labels column */}
+                <div className="flex flex-col">
+                  {HOURS.map((hour) => (
+                    <div key={hour} className="h-14 border-r border-b dd-divider px-1.5 pt-1 text-right text-[10px] tabular-nums dd-muted">
+                      {String(hour).padStart(2, '0')}:00
+                    </div>
+                  ))}
+                </div>
+
+                {/* Day columns with drop slots + duration-scaled time blocks */}
+                {cols.map((ymd) => {
+                  const dayTimedTasks = tasksForDay(ymd).filter((t) => !t.allDay && t.dueTime);
+                  const dayTimedEvents = eventsForDay(ymd).filter((ev) => !ev.allDay && ev.startTime);
+                  const rowHeight = 56;
+                  const toTopPx = (hm: string) => {
+                    const [h, m] = hm.split(':').map(Number);
+                    return Math.max(0, ((h - HOURS[0]) + (m || 0) / 60) * rowHeight);
+                  };
+                  return (
+                    <div key={`col-${ymd}`} className="relative">
+                      {HOURS.map((hour) => {
+                        const hh = `${String(hour).padStart(2, '0')}:00`;
+                        return (
+                          <div
+                            key={`${ymd}-${hour}`}
+                            onDragOver={(e) => e.preventDefault()}
+                            onDrop={(e) => { e.preventDefault(); void dropTo(ymd, hour); }}
+                            onDoubleClick={() => setQuickSlot({ date: ymd, time: hh })}
+                            title="双击或拖入任务安排到此时间块"
+                            className="h-14 border-r border-b dd-divider"
+                          />
+                        );
+                      })}
+                      {/* Duration-scaled overlay blocks */}
+                      {dayTimedEvents.map((ev) => (
+                        <div
+                          key={ev.uid}
+                          className="pointer-events-none absolute right-1 left-1 overflow-hidden rounded px-1.5 py-0.5 text-[10px]"
+                          style={{
+                            top: `${toTopPx(ev.startTime!) + 2}px`,
+                            height: '24px',
+                            background: `color-mix(in srgb, ${ev.color ?? '#0891B2'} 16%, transparent)`,
+                            color: ev.color ?? '#0891B2',
+                          }}
+                        >
+                          {ev.startTime} {ev.title}
+                        </div>
+                      ))}
+                      {dayTimedTasks.map((t, idx) => {
+                        const dur = Math.max(30, t.durationMinutes ?? 60);
+                        const top = toTopPx(t.dueTime!) + 2;
+                        const height = Math.max(24, Math.min(HOURS.length * rowHeight - top - 2, (dur / 60) * rowHeight - 4));
+                        const durLabel = dur >= 60 && dur % 60 === 0 ? `${dur / 60}h` : `${dur}m`;
+                        return (
+                          <div
+                            key={t.id}
+                            draggable
+                            onDragStart={() => setDraggingTaskId(t.id)}
+                            onDragEnd={() => setDraggingTaskId(null)}
+                            onClick={() => onSelectTask(t.id)}
+                            className="absolute overflow-hidden rounded-md px-1.5 py-1 text-[11px] font-medium shadow-xs cursor-pointer"
+                            style={{
+                              top: `${top}px`,
+                              height: `${height}px`,
+                              left: `${4 + (idx % 2) * 4}px`,
+                              right: '4px',
+                              background: `color-mix(in srgb, ${PRIORITY_META[t.priority].color} 16%, var(--bg-canvas))`,
+                              borderLeft: `3px solid ${PRIORITY_META[t.priority].color}`,
+                              zIndex: 2 + idx,
+                            }}
+                          >
+                            <div className="truncate">{t.dueTime} {t.title}</div>
+                            {height >= 42 && <div className="text-[10px] dd-muted tabular-nums">时长 {durLabel}</div>}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  );
+                })}
+              </div>
             </div>
           </div>
         )}

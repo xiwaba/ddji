@@ -254,6 +254,46 @@ export const updateTask = (id: string, patch: Partial<Omit<Task, 'id' | 'created
 
 export const deleteTask = async (id: string) => { await patchDirty(db.tasks, 'tasks', id, { deletedAt: nowIso() }); };
 export const restoreTask = async (id: string) => { await patchDirty(db.tasks, 'tasks', id, { deletedAt: null }); };
+export const permanentlyDeleteTask = async (id: string) => { await db.tasks.delete(id); };
+
+export async function emptyTrash(): Promise<number> {
+  const deleted = (await db.tasks.toArray()).filter((t) => Boolean(t.deletedAt));
+  if (deleted.length === 0) return 0;
+  await db.tasks.bulkDelete(deleted.map((t) => t.id));
+  return deleted.length;
+}
+
+export async function duplicateTask(id: string): Promise<Task | undefined> {
+  const src = await db.tasks.get(id);
+  if (!src) return undefined;
+  const now = nowIso();
+  return putDirty(db.tasks, 'tasks', {
+    ...src,
+    id: createId(),
+    title: `${src.title} (副本)`,
+    status: 'todo',
+    completedAt: null,
+    subtasks: src.subtasks.map((s) => ({ ...s, id: createId(), completed: false })),
+    sortOrder: Date.now(),
+    createdAt: now,
+    updatedAt: now,
+    deletedAt: null,
+  });
+}
+
+export async function bulkUpdateTasks(ids: string[], patch: Partial<Omit<Task, 'id' | 'createdAt'>>): Promise<void> {
+  const now = nowIso();
+  await db.transaction('rw', [db.tasks, db.dirtyQueue], async () => {
+    for (const id of ids) {
+      const t = await db.tasks.get(id);
+      if (t && !t.deletedAt) await putDirty(db.tasks, 'tasks', { ...t, ...patch, updatedAt: now });
+    }
+  });
+}
+
+export async function bulkDeleteTasks(ids: string[]): Promise<void> {
+  await bulkUpdateTasks(ids, { deletedAt: nowIso() });
+}
 
 export async function toggleTaskComplete(id: string): Promise<{ task: Task; nextTask?: Task } | null> {
   const existing = await db.tasks.get(id);

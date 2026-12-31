@@ -8,13 +8,14 @@ import {
   type TaskList,
 } from '@ddji/core';
 import {
-  Calendar, CalendarClock, Check, Columns3, Grid2x2, Inbox, Keyboard,
-  ListTodo, Plus, RefreshCw, Search, Settings, Sun, Timer, Trash2,
+  Calendar, CalendarClock, Check, Columns3, Grid2x2, Hash, Inbox, Keyboard,
+  Layers, ListTodo, Plus, RefreshCw, Search, Settings, Sun, Timer, Trash2,
 } from 'lucide-react';
 import { useState } from 'react';
 
 export type NavView =
-  | { kind: 'inbox' } | { kind: 'today' } | { kind: 'upcoming' }
+  | { kind: 'inbox' } | { kind: 'today' } | { kind: 'upcoming' } | { kind: 'all' }
+  | { kind: 'tag'; tag: string } | { kind: 'trash' }
   | { kind: 'calendar' } | { kind: 'matrix' } | { kind: 'kanban'; listId?: string }
   | { kind: 'focus' } | { kind: 'list'; listId: string } | { kind: 'settings' };
 
@@ -47,15 +48,25 @@ export function Sidebar({
 
   const todayYmd = formatLocalDate(new Date());
   const openTasks = tasks.filter((t) => !t.deletedAt && t.status === 'todo');
+  const trashCount = tasks.filter((t) => Boolean(t.deletedAt)).length;
+  const tagCounts = [...openTasks.reduce((m, t) => {
+    for (const tag of t.tags) m.set(tag, (m.get(tag) ?? 0) + 1);
+    return m;
+  }, new Map<string, number>()).entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
   const customLists = lists.filter((l) => !l.deletedAt && l.kind === 'custom').sort((a, b) => a.sortOrder - b.sortOrder);
 
-  const isSelected = (v: NavView) =>
-    activeView.kind === v.kind && (activeView.kind !== 'list' || (v.kind === 'list' && activeView.listId === v.listId));
+  const isSelected = (v: NavView) => {
+    if (activeView.kind !== v.kind) return false;
+    if (activeView.kind === 'list' && v.kind === 'list') return activeView.listId === v.listId;
+    if (activeView.kind === 'tag' && v.kind === 'tag') return activeView.tag === v.tag;
+    return true;
+  };
 
   const coreNav = [
     { view: { kind: 'inbox' as const }, label: '收集箱', icon: Inbox, count: openTasks.filter((t) => t.listId === 'inbox').length },
     { view: { kind: 'today' as const }, label: '今天', icon: Sun, count: openTasks.filter((t) => isTaskDueToday(t, todayYmd) || isTaskOverdue(t, todayYmd)).length },
     { view: { kind: 'upcoming' as const }, label: '未来 7 天', icon: CalendarClock, count: openTasks.filter((t) => isTaskDueWithinDays(t, 7, todayYmd) || isTaskOverdue(t, todayYmd)).length },
+    { view: { kind: 'all' as const }, label: '全部', icon: Layers, count: openTasks.length },
   ];
 
   const moduleNav = [
@@ -215,6 +226,36 @@ export function Sidebar({
               </div>
             </form>
           )}
+        </div>
+
+        {/* Tags */}
+        {tagCounts.length > 0 && (
+          <div className="mt-4 pt-3 border-t dd-divider">
+            <div className="px-2.5 pb-1.5 text-[11px] font-medium dd-muted">标签</div>
+            <div className="space-y-0.5">
+              {tagCounts.map(([tag, count]) => {
+                const active = activeView.kind === 'tag' && activeView.tag === tag;
+                return (
+                  <button
+                    key={tag}
+                    type="button"
+                    onClick={() => onSelect({ kind: 'tag', tag })}
+                    className={`flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-[13px] cursor-pointer ${active ? 'font-medium' : ''}`}
+                    style={{ background: active ? 'var(--bg-active)' : 'transparent', color: active ? 'var(--accent-ink)' : 'var(--ink-primary)' }}
+                  >
+                    <Hash size={13} style={{ color: active ? 'var(--accent)' : 'var(--ink-muted)' }} />
+                    <span className="flex-1 truncate text-left">{tag}</span>
+                    <span className="tabular-nums text-[11px]" style={{ color: active ? 'var(--accent-ink)' : 'var(--ink-muted)' }}>{count}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* Trash */}
+        <div className="mt-4 pt-3 border-t dd-divider">
+          {renderNavBtn({ kind: 'trash' }, '垃圾桶', Trash2, trashCount)}
         </div>
       </nav>
 

@@ -19,6 +19,7 @@ export function normalizeRepeatRule(rule: RepeatRule): RepeatRule {
     ...(daysOfWeek?.length ? { daysOfWeek } : {}),
     ...(rule.dayOfMonth ? { dayOfMonth: Math.max(1, Math.min(31, Math.floor(rule.dayOfMonth))) } : {}),
     ...(rule.endDate ? { endDate: rule.endDate } : {}),
+    ...(rule.from === 'completed' ? { from: 'completed' as const } : {}),
   };
 }
 
@@ -30,7 +31,7 @@ export function computeNextOccurrence(
 ): string | null {
   const rule = normalizeRepeatRule(rawRule);
   const interval = rule.interval ?? 1;
-  const anchor = isValidYmd(baseDueDate) ? baseDueDate : referenceDate;
+  const anchor = rule.from === 'completed' ? referenceDate : isValidYmd(baseDueDate) ? baseDueDate : referenceDate;
 
   let next: string;
   switch (rule.frequency) {

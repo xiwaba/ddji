@@ -1,4 +1,5 @@
 import {
+  addDays,
   formatChineseDateLabel,
   formatLocalDate,
   formatRepeatRuleLabel,
@@ -10,8 +11,8 @@ import {
   type TaskList,
   type VoiceSettings,
 } from '@ddji/core';
-import { Calendar, Check, ChevronDown, ChevronRight, Columns3, ListChecks, Pencil, Repeat } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { Calendar, Check, CheckSquare, ChevronDown, ChevronRight, Columns3, ListChecks, Pencil, Pin, Repeat } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
 import type { CreateTaskInput } from '../db/database.js';
 import { QuickAddBar } from './QuickAddBar.js';
 
@@ -23,6 +24,8 @@ interface TaskListViewProps {
   canSwitchKanban?: boolean;
   groupByDate?: boolean;
   onPostponeOverdue?: (ids: string[]) => Promise<void>;
+  onBulkUpdate?: (ids: string[], patch: Partial<Omit<Task, 'id' | 'createdAt'>>) => Promise<void>;
+  onBulkDelete?: (ids: string[]) => Promise<void>;
   tasks: Task[];
   lists: TaskList[];
   defaultListId: string;
@@ -41,6 +44,7 @@ const SWATCHES = ['#2563EB', '#059669', '#D97706', '#7C3AED', '#DB2777', '#0891B
 
 export function TaskListView({
   title, subtitle, currentList, onUpdateList, canSwitchKanban, groupByDate, onPostponeOverdue,
+  onBulkUpdate, onBulkDelete,
   tasks, lists, defaultListId,
   defaultDueDate = null, voiceSettings, onOpenSettings, selectedTaskId,
   onSelectTask, onAddTask, onToggleComplete, onReorder, quickAddRef,
@@ -53,6 +57,13 @@ export function TaskListView({
   const [editingList, setEditingList] = useState(false);
   const [listNameDraft, setListNameDraft] = useState('');
   const [listColorDraft, setListColorDraft] = useState(SWATCHES[0]);
+  const [batchMode, setBatchMode] = useState(false);
+  const [checkedIds, setCheckedIds] = useState<Set<string>>(() => new Set());
+
+  useEffect(() => {
+    setBatchMode(false);
+    setCheckedIds(new Set());
+  }, [title, defaultListId]);
 
   const todayYmd = formatLocalDate(new Date());
   const listMap = useMemo(() => new Map(lists.map((l) => [l.id, l])), [lists]);
@@ -64,11 +75,12 @@ export function TaskListView({
   );
   const todoTasks = useMemo(() => {
     const raw = filtered.filter((t) => t.status === 'todo');
-    if (sortMode === 'manual') return [...raw].sort((a, b) => a.sortOrder - b.sortOrder);
+    const pinCmp = (a: Task, b: Task) => (Boolean(a.pinned) === Boolean(b.pinned) ? 0 : a.pinned ? -1 : 1);
+    if (sortMode === 'manual') return [...raw].sort((a, b) => pinCmp(a, b) || a.sortOrder - b.sortOrder);
     if (sortMode === 'due') {
-      return [...raw].sort((a, b) => (a.dueDate ?? '9999').localeCompare(b.dueDate ?? '9999') || (a.dueTime ?? '99:99').localeCompare(b.dueTime ?? '99:99') || b.priority - a.priority);
+      return [...raw].sort((a, b) => pinCmp(a, b) || (a.dueDate ?? '9999').localeCompare(b.dueDate ?? '9999') || (a.dueTime ?? '99:99').localeCompare(b.dueTime ?? '99:99') || b.priority - a.priority);
     }
-    if (sortMode === 'priority') return [...raw].sort((a, b) => b.priority - a.priority || a.sortOrder - b.sortOrder);
+    if (sortMode === 'priority') return [...raw].sort((a, b) => pinCmp(a, b) || b.priority - a.priority || a.sortOrder - b.sortOrder);
     return sortTasksForView(raw);
   }, [filtered, sortMode]);
   const completedTasks = useMemo(() => sortTasksForView(filtered.filter((t) => t.status === 'completed')), [filtered]);
@@ -86,8 +98,11 @@ export function TaskListView({
     return [...map.entries()].sort(([a], [b]) => a.localeCompare(b));
   }, [groupByDate, activeRest]);
 
+  const toggleBatchId = (id: string) =>
+    setCheckedIds((prev) => { const next = new Set(prev); if (next.has(id)) next.delete(id); else next.add(id); return next; });
+
   const renderTaskRow = (task: Task) => {
-    const selected = selectedTaskId === task.id;
+    const selected = batchMode ? checkedIds.has(task.id) : selectedTaskId === task.id;
     const isDone = task.status === 'completed';
     const isOver = isTaskOverdue(task, todayYmd);
     const list = listMap.get(task.listId);
@@ -96,15 +111,15 @@ export function TaskListView({
     return (
       <div
         key={task.id}
-        draggable={!isDone && Boolean(onReorder)}
+        draggable={!batchMode && !isDone && Boolean(onReorder)}
         onDragStart={() => setDraggedId(task.id)}
         onDragOver={(e) => { if (draggedId && draggedId !== task.id) e.preventDefault(); }}
         onDrop={(e) => { e.preventDefault(); if (draggedId && draggedId !== task.id && onReorder) { setSortMode('manual'); void onReorder(draggedId, task.id); } setDraggedId(null); }}
         onDragEnd={() => setDraggedId(null)}
-        onClick={() => onSelectTask(task.id)}
+        onClick={() => (batchMode ? toggleBatchId(task.id) : onSelectTask(task.id))}
         role="button"
         tabIndex={0}
-        onKeyDown={(e) => { if (e.key === 'Enter') onSelectTask(task.id); }}
+        onKeyDown={(e) => { if (e.key === 'Enter') (batchMode ? toggleBatchId(task.id) : onSelectTask(task.id)); }}
         className="group flex items-start gap-3 rounded-xl border px-3.5 py-2.5 transition-colors cursor-pointer"
         style={{
           background: selected ? 'var(--bg-active)' : 'var(--bg-canvas)',
@@ -112,22 +127,36 @@ export function TaskListView({
           opacity: draggedId === task.id ? 0.45 : 1,
         }}
       >
-        <button
-          type="button"
-          onClick={(e) => { e.stopPropagation(); void onToggleComplete(task.id); }}
-          aria-label={isDone ? '标为未完成' : '标为已完成'}
-          className="mt-0.5 flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-[5px] border-[1.5px] cursor-pointer"
-          style={{
-            borderColor: isDone ? 'var(--accent)' : PRIORITY_META[task.priority].color,
-            background: isDone ? 'var(--accent)' : 'transparent',
-            color: '#fff',
-          }}
-        >
-          {isDone && <Check size={11} strokeWidth={3} />}
-        </button>
+        {batchMode ? (
+          <input
+            type="checkbox"
+            checked={checkedIds.has(task.id)}
+            onChange={() => toggleBatchId(task.id)}
+            onClick={(e) => e.stopPropagation()}
+            aria-label={`选择 ${task.title}`}
+            className="mt-1 h-4 w-4 shrink-0 cursor-pointer"
+          />
+        ) : (
+          <button
+            type="button"
+            onClick={(e) => { e.stopPropagation(); void onToggleComplete(task.id); }}
+            aria-label={isDone ? '标为未完成' : '标为已完成'}
+            className="mt-0.5 flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-[5px] border-[1.5px] cursor-pointer"
+            style={{
+              borderColor: isDone ? 'var(--accent)' : PRIORITY_META[task.priority].color,
+              background: isDone ? 'var(--accent)' : 'transparent',
+              color: '#fff',
+            }}
+          >
+            {isDone && <Check size={11} strokeWidth={3} />}
+          </button>
+        )}
 
         <div className="min-w-0 flex-1">
-          <div className={`text-[13.5px] leading-snug ${isDone ? 'line-through opacity-55' : ''}`}>{task.title}</div>
+          <div className={`flex items-center gap-1.5 text-[13.5px] leading-snug ${isDone ? 'line-through opacity-55' : ''}`}>
+            {task.pinned && <Pin size={12} className="shrink-0" style={{ color: 'var(--accent)' }} />}
+            <span className="truncate">{task.title}</span>
+          </div>
           <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px] dd-muted">
             {task.dueDate && (
               <span className="inline-flex items-center gap-1 tabular-nums" style={{ color: isOver ? 'var(--danger)' : undefined }}>
@@ -190,7 +219,17 @@ export function TaskListView({
           {subtitle && <p className="mt-0.5 text-xs dd-muted">{subtitle}</p>}
         </div>
 
-        <div className="flex items-center gap-2 text-xs">
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          {onBulkUpdate && todoTasks.length > 0 && (
+            <button
+              type="button"
+              onClick={() => { setBatchMode((v) => !v); setCheckedIds(new Set()); }}
+              className="dd-btn inline-flex items-center gap-1 px-2 py-1"
+              style={{ borderColor: batchMode ? 'var(--accent)' : undefined, background: batchMode ? 'var(--bg-active)' : undefined, color: batchMode ? 'var(--accent-ink)' : undefined }}
+            >
+              <CheckSquare size={12} />{batchMode ? '退出批量' : '批量'}
+            </button>
+          )}
           {currentList?.kind === 'custom' && canSwitchKanban && onUpdateList && (
             <button
               type="button"
@@ -219,6 +258,35 @@ export function TaskListView({
           )}
         </div>
       </div>
+
+      {batchMode && (
+        <div className="dd-card mb-4 flex flex-wrap items-center gap-2 px-3 py-2 text-xs" style={{ borderColor: 'var(--accent)' }}>
+          <span className="font-medium tabular-nums">已选 {checkedIds.size} 项</span>
+          <button type="button" onClick={() => setCheckedIds(new Set(todoTasks.map((t) => t.id)))} className="dd-btn px-2 py-0.5">全选</button>
+          <button type="button" disabled={checkedIds.size === 0} onClick={async () => { await onBulkUpdate?.([...checkedIds], { dueDate: todayYmd, startDate: todayYmd }); setCheckedIds(new Set()); }} className="dd-btn px-2 py-0.5 disabled:opacity-40">改期今天</button>
+          <button type="button" disabled={checkedIds.size === 0} onClick={async () => { const tm = addDays(todayYmd, 1); await onBulkUpdate?.([...checkedIds], { dueDate: tm, startDate: tm }); setCheckedIds(new Set()); }} className="dd-btn px-2 py-0.5 disabled:opacity-40">改期明天</button>
+          <select
+            disabled={checkedIds.size === 0}
+            value=""
+            onChange={async (e) => { if (e.target.value !== '') { await onBulkUpdate?.([...checkedIds], { priority: Number(e.target.value) as Priority }); setCheckedIds(new Set()); } }}
+            className="dd-input px-1.5 py-0.5 disabled:opacity-40"
+          >
+            <option value="">设优先级…</option>
+            <option value="3">P0 高</option><option value="2">P1 中</option><option value="1">P2 低</option><option value="0">P3 无</option>
+          </select>
+          <select
+            disabled={checkedIds.size === 0}
+            value=""
+            onChange={async (e) => { if (e.target.value) { await onBulkUpdate?.([...checkedIds], { listId: e.target.value, columnId: null }); setCheckedIds(new Set()); } }}
+            className="dd-input px-1.5 py-0.5 disabled:opacity-40"
+          >
+            <option value="">移至清单…</option>
+            {lists.filter((l) => !l.deletedAt).map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
+          </select>
+          <button type="button" disabled={checkedIds.size === 0} onClick={async () => { await onBulkUpdate?.([...checkedIds], { status: 'completed', completedAt: new Date().toISOString() }); setCheckedIds(new Set()); }} className="dd-btn-primary px-2 py-0.5 disabled:opacity-40">批量完成</button>
+          <button type="button" disabled={checkedIds.size === 0} onClick={async () => { await onBulkDelete?.([...checkedIds]); setCheckedIds(new Set()); setBatchMode(false); }} className="dd-btn px-2 py-0.5 disabled:opacity-40" style={{ color: 'var(--danger)' }}>批量删除</button>
+        </div>
+      )}
 
       <div className="mb-5">
         <QuickAddBar lists={lists} defaultListId={defaultListId} defaultDueDate={defaultDueDate} voiceSettings={voiceSettings} onOpenSettings={onOpenSettings} onAdd={onAddTask} inputRef={quickAddRef} />

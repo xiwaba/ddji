@@ -43,6 +43,7 @@ export function sortTasksForView(tasks: Task[]): Task[] {
   return [...tasks].sort((a, b) => {
     if (a.status !== b.status) return a.status === 'todo' ? -1 : 1;
     if (a.status === 'todo') {
+      if (Boolean(a.pinned) !== Boolean(b.pinned)) return a.pinned ? -1 : 1;
       return (
         b.priority - a.priority ||
         cmpNullable(a.dueDate, b.dueDate) ||
