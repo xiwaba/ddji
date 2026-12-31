@@ -143,7 +143,7 @@ export function FocusView({ tasks, sessions, settings, initialTaskId = null, onS
     <div className="mx-auto flex h-full w-full max-w-3xl flex-col gap-6 overflow-y-auto px-6 py-6">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h1 className="text-[22px] font-semibold tracking-tight">番茄专注</h1>
+          <h1 className="hidden md:block text-[22px] font-semibold tracking-tight">番茄专注</h1>
           <p className="mt-0.5 text-xs dd-muted">今日已专注 <strong className="tabular-nums">{todayMinutes}</strong> 分钟 · 支持番茄钟与正计时双模式</p>
         </div>
         <div className="flex overflow-hidden rounded-lg border dd-divider text-xs">

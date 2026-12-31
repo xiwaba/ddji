@@ -9,6 +9,7 @@ interface AndroidBridge {
   syncWidgetTasks(args: { tasks: Array<{ id: string; title: string; dueTime?: string | null; priority: number; completed: boolean }> }): Promise<void>;
   consumeWidgetActions(): Promise<{ actions: Array<{ taskId: string; completed: boolean; timestamp: number }> }>;
   consumeLaunchAction(): Promise<{ action?: string | null }>;
+  setSystemBarStyle(args: { dark: boolean }): Promise<void>;
 }
 
 const getTauriInvoke = () =>
@@ -70,3 +71,6 @@ export const consumeAndroidWidgetActions = async () =>
 
 export const consumeAndroidLaunchAction = async () =>
   (await getAndroidPlugin()?.consumeLaunchAction().catch(() => ({ action: null })))?.action ?? null;
+
+export const setAndroidSystemBarStyle = (dark: boolean) =>
+  getAndroidPlugin()?.setSystemBarStyle({ dark }).catch(() => {}) ?? Promise.resolve();

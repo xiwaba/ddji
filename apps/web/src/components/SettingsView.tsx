@@ -116,9 +116,9 @@ export function SettingsView({ settings, lists, icsSubscriptions, onUpdateSettin
   const activeIcs = icsSubscriptions.filter((s) => !s.deletedAt);
 
   return (
-    <div className="mx-auto flex h-full w-full max-w-3xl flex-col gap-5 overflow-y-auto px-6 py-6 pb-16">
+    <div className="mx-auto flex h-full w-full max-w-3xl flex-col gap-5 overflow-y-auto px-3.5 py-3 pb-24 md:px-6 md:py-6 md:pb-16">
       <div>
-        <h1 className="text-[22px] font-semibold tracking-tight">设置</h1>
+        <h1 className="hidden md:block text-[22px] font-semibold tracking-tight">设置</h1>
         <p className="mt-0.5 text-xs dd-muted">数据默认保存在本机 IndexedDB，零费用即可完整使用；连接 Cloudflare Workers 后端即可多端增量同步。</p>
       </div>
 

@@ -9,12 +9,13 @@ import {
   type TaskList,
 } from '@ddji/core';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Menu } from 'lucide-react';
+import { Calendar, CheckSquare, Menu, MoreVertical, Plus, Search, Settings, Timer, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CalendarView } from './components/CalendarView.js';
 import { FocusView } from './components/FocusView.js';
 import { KanbanView } from './components/KanbanView.js';
 import { MatrixView } from './components/MatrixView.js';
+import { QuickAddBar } from './components/QuickAddBar.js';
 import { QuickAddOverlay } from './components/QuickAddOverlay.js';
 import { SettingsView } from './components/SettingsView.js';
 import { ShortcutsModal } from './components/ShortcutsModal.js';
@@ -28,7 +29,7 @@ import {
   updateList, updateSettings, updateTask,
 } from './db/database.js';
 import {
-  consumeAndroidLaunchAction, consumeAndroidWidgetActions, subscribeDesktopEvents,
+  consumeAndroidLaunchAction, consumeAndroidWidgetActions, setAndroidSystemBarStyle, subscribeDesktopEvents,
   syncAndroidWidgetTasks, updateDesktopTrayTooltip,
 } from './lib/platform.js';
 import { processLocalReminders } from './lib/reminderScheduler.js';
@@ -46,12 +47,17 @@ export function App() {
   const [focusTaskId, setFocusTaskId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
+  const [mobileQuickAddOpen, setMobileQuickAddOpen] = useState(false);
+  const [mobileListActionsOpen, setMobileListActionsOpen] = useState(false);
+  const [lastTaskView, setLastTaskView] = useState<NavView>({ kind: 'today' });
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [syncLabel, setSyncLabel] = useState('仅本地保存');
   const [toast, setToast] = useState<{ message: string; undoTaskId?: string } | null>(null);
 
   const quickAddRef = useRef<HTMLInputElement | null>(null);
+  const mobileQuickAddRef = useRef<HTMLInputElement | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const toastTimerRef = useRef<number | null>(null);
 
@@ -68,7 +74,8 @@ export function App() {
     }
     if ((await consumeAndroidLaunchAction()) === 'quick-add') {
       setActiveView({ kind: 'today' });
-      window.setTimeout(() => quickAddRef.current?.focus(), 150);
+      if (window.innerWidth < 768) setMobileQuickAddOpen(true);
+      else window.setTimeout(() => quickAddRef.current?.focus(), 150);
     }
   }, []);
 
@@ -102,11 +109,24 @@ export function App() {
 
   useEffect(() => {
     const mq = window.matchMedia('(prefers-color-scheme: dark)');
-    const apply = () => document.documentElement.classList.toggle('dark', settings.theme === 'dark' || (settings.theme === 'system' && mq.matches));
+    const apply = () => {
+      const dark = settings.theme === 'dark' || (settings.theme === 'system' && mq.matches);
+      document.documentElement.classList.toggle('dark', dark);
+      void setAndroidSystemBarStyle(dark);
+    };
     apply();
     mq.addEventListener('change', apply);
     return () => mq.removeEventListener('change', apply);
   }, [settings.theme]);
+
+  useEffect(() => {
+    setMobileListActionsOpen(false);
+    if (['inbox', 'today', 'upcoming', 'all', 'tag', 'list'].includes(activeView.kind)) setLastTaskView(activeView);
+  }, [activeView]);
+
+  useEffect(() => {
+    if (mobileQuickAddOpen) window.setTimeout(() => mobileQuickAddRef.current?.focus(), 60);
+  }, [mobileQuickAddOpen]);
 
   useEffect(() => {
     if (isQuickAddWindow) return;
@@ -316,6 +336,8 @@ export function App() {
           onToggleComplete={handleToggleComplete}
           onReorder={listViewConfig.reorderable ? handleReorder : undefined}
           quickAddRef={quickAddRef}
+          mobileActionsOpen={mobileListActionsOpen}
+          onCloseMobileActions={() => setMobileListActionsOpen(false)}
         />
       );
     }
@@ -343,6 +365,21 @@ export function App() {
     }
   };
 
+  const mobileTitle = (() => {
+    if (listViewConfig) return listViewConfig.title;
+    switch (activeView.kind) {
+      case 'calendar': return '日历';
+      case 'matrix': return '四象限';
+      case 'kanban': return '看板';
+      case 'focus': return '番茄专注';
+      case 'trash': return '垃圾桶';
+      case 'settings': return '设置';
+      default: return 'DD记';
+    }
+  })();
+  const isTaskTabActive = !mobileSearchOpen && ['inbox', 'today', 'upcoming', 'all', 'tag', 'list', 'trash', 'matrix', 'kanban'].includes(activeView.kind);
+  const showMobileFab = !selectedTask && !mobileQuickAddOpen && !mobileMenuOpen && activeView.kind !== 'settings' && activeView.kind !== 'focus' && activeView.kind !== 'trash';
+
   return (
     <div className="flex h-full w-full overflow-hidden">
       <div className="hidden h-full md:block">{renderSidebar(false)}</div>
@@ -353,16 +390,144 @@ export function App() {
         </div>
       )}
 
-      <main className="relative flex min-w-0 flex-1 flex-col overflow-hidden">
-        <div className="flex items-center gap-2 border-b dd-divider px-4 py-2.5 md:hidden" style={{ background: 'var(--bg-sidebar)' }}>
-          <button type="button" onClick={() => setMobileMenuOpen(true)} aria-label="打开导航菜单" className="rounded-md p-1.5"><Menu size={18} /></button>
-          <span className="text-sm font-semibold">DD记</span>
-        </div>
+      <main className="dd-mobile-canvas relative flex min-w-0 flex-1 flex-col overflow-hidden">
+        <header className="dd-safe-top flex h-12 shrink-0 items-center justify-between gap-2 px-3 md:hidden">
+          {mobileSearchOpen ? (
+            <div className="flex flex-1 items-center gap-2">
+              <div className="dd-input flex flex-1 items-center gap-2 px-3 py-1.5">
+                <Search size={14} className="dd-muted" />
+                <input
+                  autoFocus
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="搜索任务标题、备注或标签"
+                  className="min-w-0 flex-1 bg-transparent text-sm outline-none"
+                />
+                {searchQuery && (
+                  <button type="button" onClick={() => setSearchQuery('')} aria-label="清空搜索" className="dd-muted cursor-pointer"><X size={14} /></button>
+                )}
+              </div>
+              <button type="button" onClick={() => { setSearchQuery(''); setMobileSearchOpen(false); }} className="px-1.5 text-xs dd-muted cursor-pointer">取消</button>
+            </div>
+          ) : (
+            <>
+              <div className="flex min-w-0 items-center gap-2.5">
+                <button type="button" onClick={() => setMobileMenuOpen(true)} aria-label="打开导航菜单" className="rounded-lg p-1.5 cursor-pointer"><Menu size={20} /></button>
+                <span className="truncate text-[18px] font-semibold tracking-tight">{mobileTitle}</span>
+              </div>
+              {listViewConfig && (
+                <button
+                  type="button"
+                  onClick={() => setMobileListActionsOpen((v) => !v)}
+                  aria-label="更多操作"
+                  className="rounded-lg p-1.5 cursor-pointer dd-muted"
+                >
+                  <MoreVertical size={19} />
+                </button>
+              )}
+            </>
+          )}
+        </header>
+
         <div className="flex-1 overflow-hidden">{renderMain()}</div>
+
+        {showMobileFab && (
+          <button
+            type="button"
+            onClick={() => setMobileQuickAddOpen(true)}
+            aria-label="快速新建任务"
+            className="fixed right-5 bottom-[74px] z-20 flex h-14 w-14 items-center justify-center rounded-full text-white shadow-lg active:scale-95 transition-transform cursor-pointer md:hidden"
+            style={{ background: 'var(--accent)' }}
+          >
+            <Plus size={26} strokeWidth={2.5} />
+          </button>
+        )}
+
+        <nav
+          aria-label="底部导航"
+          className="dd-safe-bottom flex h-14 shrink-0 items-center justify-around border-t dd-divider md:hidden"
+          style={{ background: 'var(--bg-canvas)' }}
+        >
+          <button
+            type="button"
+            onClick={() => { setMobileSearchOpen(false); setSearchQuery(''); setActiveView(lastTaskView); }}
+            aria-label="任务"
+            className="flex flex-1 flex-col items-center justify-center py-2 cursor-pointer"
+            style={{ color: isTaskTabActive ? 'var(--accent)' : 'var(--ink-muted)' }}
+          >
+            <CheckSquare size={22} />
+          </button>
+          {settings.modules.calendar && (
+            <button
+              type="button"
+              onClick={() => { setMobileSearchOpen(false); setSearchQuery(''); setActiveView({ kind: 'calendar' }); }}
+              aria-label="日历"
+              className="flex flex-1 flex-col items-center justify-center py-2 cursor-pointer"
+              style={{ color: !mobileSearchOpen && activeView.kind === 'calendar' ? 'var(--accent)' : 'var(--ink-muted)' }}
+            >
+              <Calendar size={22} />
+            </button>
+          )}
+          {settings.modules.focus && (
+            <button
+              type="button"
+              onClick={() => { setMobileSearchOpen(false); setSearchQuery(''); setActiveView({ kind: 'focus' }); }}
+              aria-label="专注"
+              className="flex flex-1 flex-col items-center justify-center py-2 cursor-pointer"
+              style={{ color: !mobileSearchOpen && activeView.kind === 'focus' ? 'var(--accent)' : 'var(--ink-muted)' }}
+            >
+              <Timer size={22} />
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => setMobileSearchOpen(true)}
+            aria-label="搜索"
+            className="flex flex-1 flex-col items-center justify-center py-2 cursor-pointer"
+            style={{ color: mobileSearchOpen ? 'var(--accent)' : 'var(--ink-muted)' }}
+          >
+            <Search size={22} />
+          </button>
+          <button
+            type="button"
+            onClick={() => { setMobileSearchOpen(false); setSearchQuery(''); setActiveView({ kind: 'settings' }); }}
+            aria-label="设置"
+            className="flex flex-1 flex-col items-center justify-center py-2 cursor-pointer"
+            style={{ color: !mobileSearchOpen && activeView.kind === 'settings' ? 'var(--accent)' : 'var(--ink-muted)' }}
+          >
+            <Settings size={22} />
+          </button>
+        </nav>
       </main>
 
+      {mobileQuickAddOpen && (
+        <div className="fixed inset-0 z-40 flex flex-col justify-end bg-black/35 md:hidden" onClick={() => setMobileQuickAddOpen(false)}>
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="dd-safe-bottom rounded-t-2xl border-t dd-divider p-3.5 shadow-2xl"
+            style={{ background: 'var(--bg-canvas)' }}
+          >
+            <div className="mb-2 flex items-center justify-between px-1">
+              <span className="text-xs font-medium dd-muted">快速新建任务</span>
+              <button type="button" onClick={() => setMobileQuickAddOpen(false)} aria-label="关闭新建" className="rounded p-1 dd-muted cursor-pointer"><X size={15} /></button>
+            </div>
+            <QuickAddBar
+              lists={lists}
+              defaultListId={listViewConfig?.defaultListId ?? 'inbox'}
+              defaultDueDate={listViewConfig?.defaultDueDate ?? (activeView.kind === 'today' ? todayYmd : null)}
+              placeholder="准备做什么？例如：明天3点 开会 #工作 !高"
+              voiceSettings={settings.voice}
+              onOpenSettings={() => { setMobileQuickAddOpen(false); setActiveView({ kind: 'settings' }); }}
+              onAdd={async (i) => { await createTask(i); setMobileQuickAddOpen(false); showToast('已添加任务'); }}
+              inputRef={mobileQuickAddRef}
+            />
+          </div>
+        </div>
+      )}
+
       {selectedTask && activeView.kind !== 'settings' && (
-        <div className="fixed inset-y-0 right-0 z-30 h-full shadow-xl xl:static xl:shadow-none">
+        <div className="fixed inset-0 z-40 h-full shadow-xl sm:left-auto xl:static xl:shadow-none">
           <TaskInspector
             task={selectedTask} lists={lists} columns={columns}
             onClose={() => setSelectedTaskId(null)}
@@ -381,7 +546,7 @@ export function App() {
       {shortcutsOpen && <ShortcutsModal onClose={() => setShortcutsOpen(false)} />}
 
       {toast && (
-        <div className="dd-card fixed bottom-5 left-1/2 z-50 flex -translate-x-1/2 items-center gap-3 px-4 py-2 text-xs font-medium shadow-lg" style={{ borderColor: 'var(--border-strong)' }}>
+        <div className="dd-card fixed bottom-20 md:bottom-5 left-1/2 z-50 flex -translate-x-1/2 items-center gap-3 px-4 py-2 text-xs font-medium shadow-lg whitespace-nowrap" style={{ borderColor: 'var(--border-strong)' }}>
           <span>{toast.message}</span>
           {toast.undoTaskId && (
             <button type="button" onClick={async () => { const id = toast.undoTaskId!; await restoreTask(id); setSelectedTaskId(id); showToast('已撤销删除'); }} className="font-semibold underline underline-offset-2 cursor-pointer" style={{ color: 'var(--accent)' }}>

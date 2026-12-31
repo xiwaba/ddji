@@ -47,7 +47,7 @@ export function KanbanView({
     <div className="flex h-full flex-col overflow-hidden px-6 py-5">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h1 className="text-[22px] font-semibold tracking-tight">看板</h1>
+          <h1 className="hidden md:block text-[22px] font-semibold tracking-tight">看板</h1>
           <p className="mt-0.5 text-xs dd-muted">按分组列拖拽推进任务阶段。</p>
         </div>
         <div className="flex items-center gap-2">

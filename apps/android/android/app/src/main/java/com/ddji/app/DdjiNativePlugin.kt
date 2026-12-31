@@ -131,4 +131,11 @@ class DdjiNativePlugin : Plugin() {
     fun consumeLaunchAction(call: PluginCall) {
         call.resolve(JSObject().put("action", ReminderStore.consumePendingLaunchAction(context) ?: JSONObject.NULL))
     }
+
+    @PluginMethod
+    fun setSystemBarStyle(call: PluginCall) {
+        val dark = call.getBoolean("dark") ?: false
+        activity?.runOnUiThread { (activity as? MainActivity)?.applySystemBarStyle(dark) }
+        call.resolve(JSObject().put("ok", true))
+    }
 }

@@ -102,7 +102,7 @@ export function Sidebar({
   };
 
   return (
-    <aside className="flex h-full w-[236px] shrink-0 flex-col border-r dd-divider" style={{ background: 'var(--bg-sidebar)' }}>
+    <aside className="flex h-full w-[264px] max-w-[82vw] md:w-[236px] shrink-0 flex-col border-r dd-divider" style={{ background: 'var(--bg-sidebar)' }}>
       <div className="flex items-center justify-between px-4 pt-4 pb-2.5">
         <div className="flex items-center gap-2">
           <div className="flex h-7 w-7 items-center justify-center rounded-lg" style={{ background: 'var(--accent)', color: '#fff' }}>

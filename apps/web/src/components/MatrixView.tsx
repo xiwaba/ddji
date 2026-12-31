@@ -33,9 +33,9 @@ export function MatrixView({ tasks, onSelectTask, onToggleComplete, onChangePrio
   const openTasks = tasks.filter((t) => !t.deletedAt && t.status === 'todo');
 
   return (
-    <div className="flex h-full flex-col overflow-hidden px-6 py-5">
-      <div className="mb-4">
-        <h1 className="text-[22px] font-semibold tracking-tight">四象限</h1>
+    <div className="flex h-full flex-col overflow-hidden px-3.5 py-3 md:px-6 md:py-5">
+      <div className="mb-3 md:mb-4">
+        <h1 className="hidden md:block text-[22px] font-semibold tracking-tight">四象限</h1>
         <p className="mt-0.5 text-xs dd-muted">拖动任务卡片即可在不同象限间切换优先级。</p>
       </div>
 

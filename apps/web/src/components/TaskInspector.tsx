@@ -38,7 +38,7 @@ export function TaskInspector({
   const listColumns = columns.filter((c) => !c.deletedAt && c.listId === task.listId).sort((a, b) => a.sortOrder - b.sortOrder);
 
   return (
-    <aside className="flex h-full w-[336px] shrink-0 flex-col border-l dd-divider" style={{ background: 'var(--bg-panel)' }}>
+    <aside className="flex h-full w-full sm:w-[360px] xl:w-[336px] shrink-0 flex-col border-l dd-divider" style={{ background: 'var(--bg-panel)' }}>
       <div className="flex items-center justify-between border-b dd-divider px-4 py-3">
         <div className="flex items-center gap-2">
           <button

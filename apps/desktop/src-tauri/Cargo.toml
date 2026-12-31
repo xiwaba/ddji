@@ -1,6 +1,6 @@
 [package]
 name = "ddji-desktop"
-version = "0.1.1"
+version = "0.1.2"
 description = "DD记 Windows 桌面端"
 authors = ["DDji"]
 edition = "2021"

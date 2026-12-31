@@ -189,7 +189,7 @@ export function QuickAddBar({
           value={value}
           onChange={(e) => { setValue(e.target.value); if (voiceNotice) setVoiceNotice(null); }}
           placeholder={isRec ? '正在录音… 说完点击红色方块停止并转写' : isBusy ? '正在将语音转为待办…' : placeholder}
-          className="flex-1 bg-transparent text-[13.5px] outline-none placeholder:opacity-55"
+          className="min-w-0 flex-1 bg-transparent text-[14px] md:text-[13.5px] outline-none placeholder:opacity-55"
         />
 
         <button

@@ -21,7 +21,7 @@ export function TrashView({ tasks, lists, onRestore, onPermanentDelete, onEmptyT
     <div className="mx-auto flex h-full w-full max-w-3xl flex-col px-6 py-6 overflow-y-auto">
       <div className="mb-5 flex items-end justify-between gap-2">
         <div>
-          <h1 className="text-[22px] font-semibold tracking-tight">垃圾桶</h1>
+          <h1 className="hidden md:block text-[22px] font-semibold tracking-tight">垃圾桶</h1>
           <p className="mt-0.5 text-xs dd-muted">已删除的任务可随时恢复到原清单，或彻底清除释放本地空间。</p>
         </div>
         {deletedTasks.length > 0 && (
